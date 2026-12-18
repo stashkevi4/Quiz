@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 325 100" fill="none">
+  <defs>
+    <path id="spruce" d="m0-81-20 30h9l-18 23h14l-25 29h80l-25-29h14L11-51h9Z"/>
+    <path id="spark" fill="#ffed97" d="M0-9Q1-1 7 0Q1 1 0 9Q-1 1-7 0Q-1-1 0-9"/>
+  </defs>
+  <path d="M3 101Q100 70 142 86T330 62V102Z" fill="#256f62"/>
+  <g fill="#30927a"><use href="#spruce" transform="translate(115 99) scale(.62)"/><use href="#spruce" transform="translate(265 104) scale(.86)"/></g>
+  <g fill="#083f40"><use href="#spruce" transform="translate(156 103) scale(.91)"/><use href="#spruce" transform="translate(86 106) scale(.54)"/></g>
+  <use href="#spruce" fill="#63be91" transform="translate(206 96)"/>
+  <path d="M187 44q18-11 38 0l-19-29Z" fill="#d2f7ec"/>
+  <path d="M178 67q23-17 56 0l-9-12q-19-7-38 0Z" fill="#d2f7ec"/>
+  <path d="m206 6 3 6 7 1-5 5 1 7-6-4-6 4 1-7-5-5 7-1Z" fill="#ffcf44"/>
+  <g fill="#f74c54"><circle cx="195" cy="52" r="4"/><circle cx="218" cy="73" r="5"/><circle cx="187" cy="86" r="4"/></g>
+  <g fill="#ffdb69"><circle cx="210" cy="47" r="4"/><circle cx="197" cy="73" r="4"/><circle cx="207" cy="88" r="4"/></g>
+  <path d="M97 100Q144 85 192 95T325 76V100Z" fill="#9ae7c6"/>
+  <g fill="#cff9f4"><circle cx="56" cy="38" r="2"/><circle cx="123" cy="13" r="2"/><circle cx="179" cy="24" r="2"/><circle cx="40" cy="66" r="2"/><circle cx="253" cy="31" r="2"/><circle cx="312" cy="19" r="2"/></g>
+  <use href="#spark" x="82" y="26"/><use href="#spark" x="135" y="52"/><use href="#spark" x="236" y="16"/><use href="#spark" x="287" y="42"/>
+</svg>

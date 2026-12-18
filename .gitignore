@@ -1,0 +1,8 @@
+.DS_Store
+node_modules/
+web/dist/
+*.sqlite*
+/quizgame
+web/test-results/
+/QuizBoom.zip
+.idea/

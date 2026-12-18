@@ -1,0 +1,64 @@
+# КвізБум!
+
+Two Ukrainian-language party games for a host and players on separate devices. Go serves the React app, manages each room over WebSockets, and stores games, images and audio clips in SQLite.
+
+## Run from the portable ZIP
+
+The archive includes the built interface and server source. Extract the entire archive on a computer with Go 1.24+ and permission to accept local connections. From the extracted QuizBoom directory run the following commands. The first run needs access to Go dependencies.
+
+```sh
+cd server
+go run .
+```
+
+Open [localhost:8080](http://localhost:8080). If the host lobby shows a network warning, use the player link in that lobby to play in a separate local tab. Phones require an accessible host on the same network.
+
+## Run from source
+
+Install Go 1.24+ and Node.js 22.12+ with npm. From the repository root run
+
+```sh
+make run
+```
+
+Open [localhost:8080](http://localhost:8080) on the host computer. The server listens on port 8080 on all interfaces so phones on the same local network can join. Use a trusted network. There is no built-in TLS or public account system.
+
+For a different port or database, run `HTTP_ADDR=:18080 DB_PATH=/path/to/game.sqlite make run`. The default database is `server/quiz.sqlite`. Each room and its media persist until you remove the database. A running game can resume after a server restart with the same database and browser storage.
+
+## Guess the song in one second
+
+1. Choose [Вгадай пісню за 1 секунду](http://localhost:8080/#music) on the home screen. Choose **Додати 2 демопісні** to try two instrumental examples, or enter your own song title and artist. Each playlist entry is one round. Add, reorder or remove entries as needed. The editor saves the draft in this browser separately from both quiz drafts.
+2. Supply **four separate audio files** for each song. Choose a difficult excerpt, an easier one, a recognizable hook, and a reveal. Each clip plays in full, including hints shorter or longer than one second. The editor displays the duration beside each filename. Use the play icon to preview it. The browser must be able to decode the files, such as MP3 or WAV. Each file can be up to 48 MiB before conversion and 32 MiB as stereo PCM (about 190 seconds). If an earlier version trimmed or padded a hint, replace it with the original file.
+3. Connect shared speakers to the host. Create a room and have each player scan the QR code or use **Приєднатися за кодом**. Players automatically enter the correct game. Only the host receives the audio links. The header sound control affects interface sounds. Music playback uses separate controls on the host.
+4. Press **Почати гру**, then play the first clip to enable the buzzers. The first player to press answers aloud. The scoreboard shows the other players’ delays in seconds to three decimal places. The server timestamps receipt, so network latency affects results. Players tied in the earliest millisecond have equal chances in a random draw.
+5. Mark a wrong answer to lock only that player out of this hint without deducting points. Others can buzz again. A player can request another clip with **Ще уривок**. The host can unlock the next clip regardless of the vote count. This clears lockouts and lowers the award from 3 to 2 to 1. Replaying an unlocked clip preserves the award and lockouts.
+6. Mark a correct answer to award points and automatically play the fourth clip. Use **Розкрити без балів** to reveal the answer without a winner at any time. Advance with **Наступна пісня**, or show **Підсумки гри** after the last song.
+
+The host browser sends only the prepared PCM clips to the server. Files are stored by hash and remain on the server when a draft changes. Keep the room on a trusted network and use audio you have permission to play.
+
+## Christmas game
+
+Open [Різдвяна гра](http://localhost:8080/#christmas) or choose **Класична вікторина → Різдвяна гра** to load the one-board Ukrainian holiday quiz. It has 30 questions and a Harry Potter final. See [the host key](CHRISTMAS.md) for accepted answers and sources. The holiday draft is separate from the regular editor draft.
+
+## Values and surprises
+
+Within a category, assign higher amounts to harder questions. Saving sorts the questions by their value. Values shown in the editor include the previous board’s maximum. A custom change to that maximum also updates all later boards. The standard ranges are $200–$1,000, $1,200–$2,000 and $2,200–$3,000. The stored quiz uses relative values for each round, and the server calculates the displayed and scored amounts.
+
+Three random tiles per game become solo surprises, with at least one per board. If there are fewer than three tiles, all of them become surprises. Their locations are drawn each time play starts and survive a reconnect or server restart. Only the chooser can set the stake, even if the host clicks on their behalf. The stake can be any whole amount from $1 through that board’s highest printed value, regardless of the score or which tiles have already been used. The question is revealed after the stake is locked. Only the chooser may buzz once the host starts the timer. A correct answer earns the stake. An incorrect answer or timeout loses it and ends the question. The chooser retains control. Skipping a question as host leaves the score unchanged.
+
+## Play the classic quiz
+
+1. Choose **Класична вікторина**. Use the included quiz, edit individual categories and the final, or choose **З нуля** for a blank template. Select one to three rounds. The sample has six categories per round, five questions per category, and one final. The editor supports up to eight categories per round and eight questions per category. Each question takes text and an optional PNG, JPEG, WebP or GIF up to 5 MB. The editor keeps separate regular and holiday drafts in the browser. Uploads are stored on this server.
+2. Select **Створити кімнату**. Players scan the QR code on the host screen or open the LAN address printed by the server and enter the six-digit code. With several network interfaces, the QR code may select the wrong one. Open the app through the correct LAN address before creating the room to use that address for invites.
+3. Pick a starting player, press **Почати раунд**, then reveal each category. The chosen player can tap a tile or call out a category and value for the host to open. A crown marks the chooser. The host can end a round early after confirmation.
+4. Read the question and press **Запустити таймер**. The first buzz gets a verbal answer. Delays are measured from arrival at the server and shown in seconds to three decimal places. Network latency affects the order. The host can check the answer privately and mark the response. A miss costs the question value, locks that player out for the question and gives the remaining players a fresh 30 seconds. A correct player earns the value and chooses next. If nobody succeeds the chooser stays the same.
+5. Players bet before seeing the final question. Positive balances allow bets from $1 to the full balance. Nonpositive balances reset to $1 and permit bets up to $1,000. Players submit private text answers. The host closes submissions, grades answers, and reveals the results together. The host can explicitly close either step early. Missing bets then default to $1 and missing answers count as incorrect. A correct answer adds the wager and a miss deducts it. Ties share the rank.
+
+For a local demo, use one host tab and separate player tabs or browser profiles. Each tab keeps its own credentials. Reopen an existing game in the same browser with **Повернутися до гри**. Share only the lobby invite. The host screen can show answer keys and private responses during grading.
+
+## Development and checks
+
+- Run `make backend-run` and `make frontend-run` in separate terminals for Vite with hot reload. Vite proxies the API and WebSockets to port 8080.
+- `make backend-test` runs Go tests with the race detector and runs go vet.
+- `make frontend-test` builds the app and runs Playwright against Google Chrome and a temporary in-memory SQLite server at 127.0.0.1 port 18087. Install Chrome first. The tests cover mobile play, buzzer timing, grading, GIF uploads, reconnecting, and an actual 30-second countdown.
+- `make test` runs both suites.

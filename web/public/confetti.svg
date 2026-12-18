@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1440 900" fill="none">
+ <defs>
+  <path id="s" d="M0 -20Q2 -2 15 0Q2 2 0 20Q-2 2 -15 0Q-2 -2 0 -20Z" fill="#fff"/>
+  <path id="r" d="M0 0Q-25 -3 -21 13T-3 23T-27 36" stroke-width="8"/>
+ </defs>
+ <g opacity=".75">
+  <use xlink:href="#s" transform="translate(98 322) scale(.9)"/>
+  <use xlink:href="#s" transform="translate(731 134) scale(.73)"/>
+  <use xlink:href="#s" transform="translate(929 97) scale(.45)"/>
+  <use xlink:href="#s" transform="translate(1359 538) scale(.69)"/>
+  <use xlink:href="#s" transform="translate(683 793) scale(.61)"/>
+  <use xlink:href="#s" transform="translate(131 708) scale(.51)"/>
+  <use xlink:href="#s" transform="translate(1282 796) scale(.51)"/>
+  <use xlink:href="#r" transform="translate(183 162) rotate(-42)" stroke="#fb69ca"/>
+  <use xlink:href="#r" transform="translate(1324 655) rotate(-128)" stroke="#68d2ff"/>
+  <use xlink:href="#r" transform="translate(405 825) rotate(117)" stroke="#a779ff"/>
+  <path d="M60 551l-20 30 12 6 17-31zM853 774l-10 29 13 4 7-33zM1148 130l28-19 6 10-29 17z" fill="#ff72b8"/>
+  <path d="M442 115l13-26 11 6-17 24zM220 778l-4 37-13-4 8-33zM1342 310l23-28 10 10-28 24z" fill="#ffe335"/>
+ </g>
+</svg>
