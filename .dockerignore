@@ -1,0 +1,13 @@
+.git
+.idea
+**/.DS_Store
+**/.env*
+**/*.sqlite*
+**/node_modules
+**/dist
+**/test-results
+**/playwright-report
+**/*.zip
+**/quizgame
+web/tests
+server/*_test.go

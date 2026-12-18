@@ -217,11 +217,18 @@ func (s *Server) routes(static string) http.Handler {
 		mux.ServeHTTP(w, r)
 	})
 }
-func main() {
-	addr := os.Getenv("HTTP_ADDR")
-	if addr == "" {
-		addr = ":8080"
+func listenAddr() string {
+	if addr := os.Getenv("HTTP_ADDR"); addr != "" {
+		return addr
 	}
+	if port := os.Getenv("PORT"); port != "" {
+		return net.JoinHostPort("0.0.0.0", port)
+	}
+	return ":8080"
+}
+
+func main() {
+	addr := listenAddr()
 	path := os.Getenv("DB_PATH")
 	if path == "" {
 		path = "quiz.sqlite"

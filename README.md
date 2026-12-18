@@ -25,6 +25,22 @@ Open [localhost:8080](http://localhost:8080) on the host computer. The server li
 
 For a different port or database, run `HTTP_ADDR=:18080 DB_PATH=/path/to/game.sqlite make run`. The default database is `server/quiz.sqlite`. Each room and its media persist until you remove the database. A running game can resume after a server restart with the same database and browser storage.
 
+## Deploy on Railway
+
+1. Connect one service to this repository and keep the source directory at the repository root. Leave custom build and start commands empty. [Railway detects the Dockerfile](https://docs.railway.com/builds/dockerfiles) and builds the React frontend and Go server into one image. Go serves the site, API and WebSockets on the same port.
+2. Attach a [persistent volume](https://docs.railway.com/volumes) at `/data` **before creating rooms or uploading files**. The container stores the database and media in `/data/quiz.sqlite`. Without the volume, redeploying can erase them. Use a single replica because each running server holds its own live room state.
+3. Leave `HTTP_ADDR` and `DB_PATH` unset to use these defaults. The server listens on [Railway's assigned port](https://docs.railway.com/networking/troubleshooting/application-failed-to-respond) and falls back to 8080 locally. Use `/` for an optional HTTP health check.
+4. After deployment, use the service's [public networking settings](https://docs.railway.com/networking/public-networking) to generate a domain if needed. Open the HTTPS address to create a game. Anyone with access to the site can create rooms and upload media, so restrict access to your intended group.
+
+To test the same image locally with a separate database, run
+
+```sh
+docker build -t quizboom .
+docker run --rm -p 127.0.0.1:18080:18080 -e PORT=18080 -v quizboom-data:/data quizboom
+```
+
+Open [localhost:18080](http://localhost:18080). The named volume keeps the game data when the container exits.
+
 ## Guess the song in one second
 
 1. Choose [Вгадай пісню за 1 секунду](http://localhost:8080/#music) on the home screen. Choose **Додати 2 демопісні** to try two instrumental examples, or enter your own song title and artist. Each playlist entry is one round. Add, reorder or remove entries as needed. The editor saves the draft in this browser separately from both quiz drafts.
