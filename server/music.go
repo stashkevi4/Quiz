@@ -8,8 +8,12 @@ import (
 	"slices"
 )
 
-const ready = "ready"
-const listening = "listening"
+const (
+	ready      = "ready"
+	listening  = "listening"
+	hintCount  = 2
+	revealClip = hintCount + 1
+)
 
 type Song struct {
 	Title string   `json:"title"`
@@ -23,8 +27,8 @@ func (q Quiz) validatePlaylist() error {
 		return errors.New("Додайте пісню для першого раунду")
 	}
 	for i, song := range q.Songs {
-		if !validText(song.Title, 160) || len(song.Clips) != 4 {
-			return fmt.Errorf("Раунд %d. Потрібні назва й чотири аудіофайли", i+1)
+		if !validText(song.Title, 160) || len(song.Clips) != revealClip {
+			return fmt.Errorf("Раунд %d. Потрібні назва, дві підказки й уривок для розкриття", i+1)
 		}
 		for _, hash := range song.Clips {
 			if !audioKey.MatchString(hash) {
@@ -42,8 +46,35 @@ type MusicState struct {
 	Played   int      `json:"played"`
 	Sequence int      `json:"sequence"`
 	Started  int64    `json:"started"`
+	Award    int      `json:"award,omitempty"`
 	Requests []string `json:"requests"`
 	Previous []Buzz   `json:"previous"`
+}
+
+// Older rooms used hard, medium, easy and reveal. Keep earned points and
+// reindex the active song without restarting playback or clearing lockouts.
+func (g *Game) upgradePlaylist() {
+	for i := range g.Quiz.Songs {
+		song := &g.Quiz.Songs[i]
+		if len(song.Clips) != 4 {
+			continue
+		}
+		song.Clips = []string{song.Clips[0], song.Clips[2], song.Clips[3]}
+		if i != g.Round {
+			continue
+		}
+		m := &g.Music
+		if g.Phase == solution && g.Outcome == "correct" {
+			m.Award = 4 - m.Part
+		}
+		if m.Part >= 2 {
+			m.Part = hintCount
+			m.Requests = nil
+		}
+		if m.Played >= 3 {
+			m.Played--
+		}
+	}
 }
 
 type musicView struct {
@@ -76,10 +107,10 @@ func (v *view) musicSnapshot(g *Game, host bool) {
 }
 
 func (g *Game) musicPoints() int {
-	if g.Outcome == "skipped" {
-		return 0
+	if g.Phase == solution {
+		return g.Music.Award
 	}
-	return min(3, 4-g.Music.Part)
+	return hintCount + 1 - max(1, g.Music.Part)
 }
 
 func (g *Game) musicReady() {
@@ -102,7 +133,7 @@ func (g *Game) musicAction(id string, a Action, now int64) error {
 			}
 			g.musicBuzz(id, now)
 		case "more":
-			if m.Part >= 3 {
+			if m.Part >= hintCount {
 				return invalid
 			}
 			// Copy on write. Old snapshots can still be queued in socket writers.
@@ -124,16 +155,16 @@ func (g *Game) musicAction(id string, a Action, now int64) error {
 		}
 		g.musicReady()
 	case a.Type == "play" && (g.Phase == ready || active || g.Phase == solution):
-		if a.Index < 1 || a.Index > 4 {
+		if a.Index < 1 || a.Index > revealClip {
 			return invalid
 		}
 		if a.Index > m.Part {
 			if g.Phase == solution {
-				if a.Index != 4 {
+				if a.Index != revealClip {
 					return invalid
 				}
 			} else {
-				if a.Index != m.Part+1 || a.Index > 3 || (g.Phase == judging && !a.Force) {
+				if a.Index != m.Part+1 || a.Index > hintCount || (g.Phase == judging && !a.Force) {
 					return invalid
 				}
 				m.Part, m.Started, m.Requests, m.Previous = a.Index, now, nil, nil
@@ -149,7 +180,8 @@ func (g *Game) musicAction(id string, a Action, now int64) error {
 			return invalid
 		}
 		if a.Correct {
-			g.player(a.Player).Score += g.musicPoints()
+			m.Award = g.musicPoints()
+			g.player(a.Player).Score += m.Award
 			g.musicSolution("correct")
 		} else {
 			g.Attempted = append(g.Attempted, a.Player)
@@ -177,7 +209,7 @@ func (g *Game) musicAction(id string, a Action, now int64) error {
 }
 
 func (g *Game) musicSolution(outcome string) {
-	g.Music.Played = 4
+	g.Music.Played = revealClip
 	g.Music.Sequence++
 	g.resolve(outcome)
 }

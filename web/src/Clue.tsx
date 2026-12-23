@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
-import { ArrowRight, Check, Eye, EyeOff, Gift, LockKeyhole, Timer, X, Zap } from 'lucide-react'
+import { useState } from 'react'
+import { ArrowRight, Check, Eye, EyeOff, Gift, LockKeyhole, X, Zap } from 'lucide-react'
 import { money, nameOf, type RoomProps, type Question } from './model'
+import { ClueImage } from './ClueImage'
 
 function Surprise({ s, send }: RoomProps) {
   const max = s.maximum!
@@ -23,8 +24,8 @@ function Surprise({ s, send }: RoomProps) {
             }}
           >
             <p>
-              Лише ви можете відповісти. Спочатку оберіть суму. Якщо помилитеся або не встигнете за 30
-              секунд, ви її втратите.
+              Лише ви можете відповісти. Оберіть суму. За правильну відповідь ви її отримаєте, за помилку
+              — втратите.
             </p>
             <label>
               Вартість від $1 до {money(max)}
@@ -93,14 +94,54 @@ export function Next({ s, send }: RoomProps) {
   )
 }
 
-export function Prompt({ q }: { q: Question }) {
-  const [intro, ...paragraphs] = q.text.split('\n\n')
-  const verse = paragraphs.some((p) => p.includes('\n'))
+function promptStyle(intro: string, body: string, image?: string) {
+  if (body && intro === '★☆☆☆☆') return 'rating'
+  if (!image && /^«.+»\.?$/u.test(body || intro)) return 'quote'
+  if (!body) return ''
+  if (/^\p{Extended_Pictographic}/u.test(body)) return 'rebus'
+  if (image) return 'caption'
+  if (!body.includes('\n')) return ''
+  return body.split('\n').length >= 12 ? 'verse long-verse' : 'verse'
+}
+
+export function Prompt({ q, revealed }: { q: Question; revealed?: boolean }) {
+  const blocks = q.text.split('\n\n')
+  const options = blocks.at(-1)!
+  if (blocks.length > 1 && /^А\. .+\nБ\. .+\nВ\. .+\nГ\. .+$/u.test(options)) {
+    return (
+      <div className={q.image ? 'prompt choices illustrated' : 'prompt choices'}>
+        {q.image && <ClueImage src={q.image} revealed={revealed} answer={q.answer} />}
+        <div className="choice-list">
+          {blocks.slice(0, -2).map((line, i) => (
+            <p key={i}>{line}</p>
+          ))}
+          <h2>{blocks.at(-2)}</h2>
+          <ol>
+            {options.split('\n').map((option) => (
+              <li
+                key={option}
+                className={revealed && option === q.answer ? 'correct-choice' : undefined}
+              >
+                <em>{option.slice(0, 2)}</em> {option.slice(3)}
+              </li>
+            ))}
+          </ol>
+        </div>
+      </div>
+    )
+  }
+  const [intro, ...paragraphs] = blocks
+  const body = paragraphs.join('\n\n')
+  const style = promptStyle(intro, body, q.image)
+  const hasIntro = style && body
+  const hasHint =
+    style === 'caption' && paragraphs.length === 2 && q.image?.startsWith('/pictures/greeting-')
   return (
-    <div className={verse ? 'prompt verse' : 'prompt'}>
-      {q.image && <img src={q.image} alt="Зображення до запитання" />}
-      {verse && <p>{intro}</p>}
-      <h2>{verse ? paragraphs.join('\n\n') : q.text}</h2>
+    <div className={style ? 'prompt ' + style : 'prompt'}>
+      {q.image && <ClueImage src={q.image} revealed={revealed} answer={q.answer} />}
+      {hasIntro && <p>{intro}</p>}
+      <h2>{hasHint ? paragraphs[0] : hasIntro ? body : q.text}</h2>
+      {hasHint && <p className="year-hint">{paragraphs[1]}</p>}
     </div>
   )
 }
@@ -118,29 +159,9 @@ export function Key({ answer }: { answer: string }) {
   )
 }
 
-function useRemaining(now: number, deadline: number) {
-  const [remaining, setRemaining] = useState(deadline - now)
-  useEffect(() => {
-    if (!deadline || deadline <= now) {
-      setRemaining(0)
-      return
-    }
-    const start = performance.now()
-    let handle = 0
-    function tick() {
-      const left = Math.max(0, deadline - now - (performance.now() - start))
-      setRemaining(left)
-      if (left > 0) handle = window.setTimeout(tick, 60)
-    }
-    tick()
-    return () => clearTimeout(handle)
-  }, [now, deadline])
-  return Math.max(0, remaining)
-}
 const seconds = (ms: number) => (ms / 1000).toFixed(3).replace('.', ',') + ' с'
 
 function Buzzer({ s, send }: RoomProps) {
-  const left = useRemaining(s.now, s.deadline)
   const [sent, setSent] = useState(false)
   const first = s.buzzes?.[0]
   const mine = s.buzzes?.find((b) => b.id === s.me)
@@ -148,7 +169,7 @@ function Buzzer({ s, send }: RoomProps) {
   const eligible = !spectator && !s.attempted?.includes(s.me)
   const host = s.me === 'host'
   const reading = s.phase === 'reading'
-  const locked = !eligible || reading || !!mine || !left || sent
+  const locked = !eligible || reading || !!mine || sent
   const buzz = () => {
     if (!locked) {
       setSent(true)
@@ -157,17 +178,6 @@ function Buzzer({ s, send }: RoomProps) {
   }
   return (
     <>
-      {!first && (
-        <div className="clock">
-          <b>
-            <Timer />
-            {reading ? '00:30' : '00:' + String(Math.ceil(left / 1000)).padStart(2, '0')}
-          </b>
-          <div>
-            <i style={{ width: (reading ? 100 : left / 300) + '%' }} />
-          </div>
-        </div>
-      )}
       {first && (
         <div className="buzz-log" aria-live="polite">
           <h2>
@@ -217,7 +227,7 @@ function Buzzer({ s, send }: RoomProps) {
           </button>
           <p>
             {reading
-              ? 'Кнопка стане активною після запуску таймера'
+              ? 'Ведучий ще читає запитання'
               : first
                 ? 'Натисніть, щоб побачити різницю в часі'
                 : s.surprise
@@ -239,22 +249,28 @@ function Buzzer({ s, send }: RoomProps) {
             </button>
           </div>
         ) : (
-          <div className="row center wrap">
-            {reading && (
-              <button className="primary" onClick={() => send('timer')}>
-                <Timer />
-                Запустити таймер
+          <>
+            {!reading && <p role="status">Очікуємо на відповідь…</p>}
+            <div className="row center wrap">
+              {reading && (
+                <button className="primary" onClick={() => send('open')}>
+                  <Zap fill="currentColor" />
+                  Дозволити відповідати
+                </button>
+              )}
+              <button
+                className="glass"
+                onClick={() => {
+                  if (
+                    confirm('Показати правильну відповідь і завершити запитання? Рахунок не зміниться.')
+                  )
+                    send('skip')
+                }}
+              >
+                {reading ? 'Пропустити' : 'Немає відповіді'}
               </button>
-            )}
-            <button
-              className="glass"
-              onClick={() => {
-                if (confirm('Завершити запитання без відповіді?')) send('skip')
-              }}
-            >
-              Пропустити
-            </button>
-          </div>
+            </div>
+          </>
         ))}
     </>
   )
@@ -277,21 +293,18 @@ export function Clue(props: RoomProps) {
       <div className="topic">
         {s.topic} <em>{money(question.value!)}</em>
       </div>
-      <Prompt q={question} />
+      <Prompt q={question} revealed={solution} />
       {solution ? (
         <div className="stack">
           <h3>
             {s.outcome === 'correct'
               ? nameOf(s, s.chooser) + ' +' + money(question.value!)
-              : s.surprise && (s.outcome === 'timeout' || s.outcome === 'missed')
-                ? (s.outcome === 'timeout' ? 'Час вийшов. ' : 'Помилка. ') +
-                  nameOf(s, s.chooser) +
-                  ' −' +
-                  money(question.value!)
-                : s.outcome === 'timeout'
-                  ? 'Час вийшов'
-                  : s.outcome === 'skipped'
-                    ? 'Запитання пропущено'
+              : s.surprise && s.outcome === 'missed'
+                ? 'Помилка. ' + nameOf(s, s.chooser) + ' −' + money(question.value!)
+                : s.outcome === 'skipped'
+                  ? 'Запитання пропущено'
+                  : s.outcome === 'unanswered'
+                    ? 'Запитання без відповіді'
                     : 'Ніхто не вгадав'}
           </h3>
           <h2 className="answer">{question.answer}</h2>

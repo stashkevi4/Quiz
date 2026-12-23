@@ -18,6 +18,7 @@ import { enter, message, post, type Ticket } from './model'
 import {
   enableAudio,
   examples,
+  hints,
   loadAudio,
   playAudio,
   stopAudio,
@@ -27,15 +28,24 @@ import {
 } from './musicAudio'
 import './music.css'
 
-const blank = (): Track => ({ title: '', clips: [null, null, null, null] })
+const labels = [...hints, 'Розкриття']
+const blank = (): Track => ({ title: '', clips: labels.map(() => null) })
 const complete = (track: Track) => track.title.trim() && track.clips.every(Boolean)
-const labels = ['Складний', 'Середній', 'Очевидний', 'Розкриття']
 const seconds = new Intl.NumberFormat('uk-UA', { maximumFractionDigits: 3 })
 
+function loadDraft(): Track[] {
+  // Leave the original four-file draft intact as a backup.
+  const saved = localStorage.musicDraftV2 || localStorage.musicDraft
+  if (!saved) return [blank()]
+  const tracks: Track[] = JSON.parse(saved)
+  return tracks.map(({ title, clips }) => ({
+    title,
+    clips: clips.length === 4 ? [clips[0], clips[2] ?? clips[1], clips[3]] : clips,
+  }))
+}
+
 export default function MusicEditor() {
-  const [tracks, setTracks] = useState<Track[]>(
-    () => JSON.parse(localStorage.musicDraft || 'null') || [blank()],
-  )
+  const [tracks, setTracks] = useState<Track[]>(loadDraft)
   const [index, select] = useState(0)
   const [busy, setBusy] = useState('')
   const [playing, setPlaying] = useState(-1)
@@ -43,7 +53,7 @@ export default function MusicEditor() {
   const generation = useRef(0)
   const track = tracks[index]
   useEffect(() => {
-    localStorage.musicDraft = JSON.stringify(tracks)
+    localStorage.musicDraftV2 = JSON.stringify(tracks)
   }, [tracks])
   useEffect(
     () => () => {
@@ -125,7 +135,7 @@ export default function MusicEditor() {
     const incomplete = tracks.findIndex((t) => !complete(t))
     if (incomplete !== -1) {
       choose(incomplete)
-      setError('Заповніть назву та додайте чотири уривки для раунду ' + (incomplete + 1) + '.')
+      setError('Заповніть назву та додайте три уривки для раунду ' + (incomplete + 1) + '.')
       return
     }
     void run('create', async () => {
@@ -217,15 +227,15 @@ export default function MusicEditor() {
             />
           </label>
           <p className="muted">
-            Додайте три підказки й окремий уривок для розкриття пісні. Ви обираєте тривалість кожного
-            уривка. Усі чотири файли відтворюються повністю.
+            Додайте складний уривок за 2 бали, легкий за 1 бал і окремий уривок для розкриття пісні.
+            Кожен файл відтворюється повністю.
           </p>
           <div className="clip-list">
             {labels.map((label, i) => {
               const clip = track.clips[i]
               return (
                 <div
-                  className={'clip-row ' + (i === 3 ? 'reveal-clip' : '')}
+                  className={'clip-row ' + (i === hints.length ? 'reveal-clip' : '')}
                   key={i}
                   onDragOver={(e) => e.preventDefault()}
                   onDrop={(e) => {
@@ -233,7 +243,7 @@ export default function MusicEditor() {
                     attach(i, e.dataTransfer.files[0])
                   }}
                 >
-                  <strong>{i === 3 ? <Disc3 /> : 3 - i}</strong>
+                  <strong>{i === hints.length ? <Disc3 /> : hints.length - i}</strong>
                   <div>
                     <b>{label}</b>
                     <small title={clip?.name}>

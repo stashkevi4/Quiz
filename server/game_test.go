@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -40,6 +41,39 @@ func host(t *testing.T, g *Game, action string) {
 	t.Helper()
 	step(t, g, "host", Action{Type: action}, startTime)
 }
+func TestCategoryIntroductions(t *testing.T) {
+	g := setupGame(1)
+	first := &g.Quiz.Rounds[0][0]
+	first.Description = strings.Repeat("ї", 321)
+	if g.Quiz.validate() == nil {
+		t.Fatal("oversized description accepted")
+	}
+	first.Description = strings.Repeat("ї", 320)
+	if err := g.Quiz.validate(); err != nil {
+		t.Fatal(err)
+	}
+	first.Description = "Хто тут живе?"
+	g.Quiz.Rounds[0] = append(g.Quiz.Rounds[0], Category{
+		Name: "Music", Description: "Упізнайте пісню.", Questions: []Question{{Value: 200, Text: "Song?", Answer: "Song"}},
+	})
+	step(t, g, "host", Action{Type: "start", Player: "a"}, startTime)
+	host(t, g, "reveal")
+	columns := g.snapshot("host", nil).Categories
+	if columns[0].Description != first.Description || columns[1].Description != "" {
+		t.Fatal("host should only see revealed introductions")
+	}
+	deny(t, g, "host", Action{Type: "beginBoard"})
+	host(t, g, "reveal")
+	if g.snapshot("a", nil).Categories[0].Description != "" || g.snapshot("host", nil).Categories[1].Description == "" {
+		t.Fatal("only the host should receive the script")
+	}
+	deny(t, g, "host", Action{Type: "reveal"})
+	deny(t, g, "a", Action{Type: "beginBoard"})
+	deny(t, g, "a", Action{Type: "pick"})
+	host(t, g, "beginBoard")
+	step(t, g, "a", Action{Type: "pick"}, startTime)
+}
+
 func TestBuzzerAndTurn(t *testing.T) {
 	g := setupGame(1)
 	deny(t, g, "a", Action{Type: "start", Player: "b"})
@@ -55,35 +89,36 @@ func TestBuzzerAndTurn(t *testing.T) {
 	if g.snapshot("host", nil).Question.Answer != "Beaver" || g.snapshot("a", nil).Question.Answer != "" {
 		t.Fatal("answer visibility")
 	}
-	deny(t, g, "b", Action{Type: "timer"})
+	deny(t, g, "b", Action{Type: "open"})
 	deny(t, g, "a", Action{Type: "buzz"})
-	host(t, g, "timer")
+	host(t, g, "open")
 	epoch := g.Turn
-	step(t, g, "a", Action{Type: "buzz"}, startTime.Add(2*time.Second))
-	step(t, g, "b", Action{Type: "buzz"}, startTime.Add(3371*time.Millisecond))
+	step(t, g, "a", Action{Type: "buzz"}, startTime.Add(time.Hour+2*time.Second))
+	step(t, g, "b", Action{Type: "buzz"}, startTime.Add(time.Hour+3371*time.Millisecond))
 	if g.Buzzes[0].ID != "a" || g.Buzzes[1].Delay != 1371 {
 		t.Fatalf("wrong buzz order or timing: %v", g.Buzzes)
 	}
 	deny(t, g, "b", Action{Type: "buzz"})
 	deny(t, g, "a", Action{Type: "judge", Correct: true})
-	retry := startTime.Add(45 * time.Second)
+	deny(t, g, "host", Action{Type: "skip"})
+	retry := startTime.Add(2 * time.Hour)
 	step(t, g, "host", Action{Type: "judge"}, retry)
-	if g.Players[0].Score != -600 || g.Phase != buzzing || g.Deadline != retry.Add(30*time.Second).UnixMilli() {
-		t.Fatal("wrong score or retry timer")
+	if g.Players[0].Score != -600 || g.Phase != buzzing || g.Buzzes != nil || g.First != 0 {
+		t.Fatal("wrong score or buzzer failed to reopen")
 	}
 	deny(t, g, "a", Action{Type: "buzz"})
 	if g.act("b", Action{Type: "buzz", Turn: epoch}, retry) == nil {
 		t.Fatal("stale buzz in retry window")
 	}
-	step(t, g, "b", Action{Type: "buzz"}, retry)
-	step(t, g, "host", Action{Type: "judge", Correct: true}, retry)
+	step(t, g, "b", Action{Type: "buzz"}, retry.Add(time.Hour))
+	step(t, g, "host", Action{Type: "judge", Correct: true}, retry.Add(time.Hour+time.Minute))
 	if g.Phase != solution || g.Chooser != "b" || g.Players[1].Score != 600 {
 		t.Fatal("winner must get credit and choose next")
 	}
 	host(t, g, "back")
 	deny(t, g, "b", Action{Type: "pick"})
 }
-func TestThreeRoundsTimeoutAndNoWinner(t *testing.T) {
+func TestThreeRoundsHostCloseAndNoWinner(t *testing.T) {
 	g := setupGame(3)
 	step(t, g, "host", Action{Type: "start", Player: "b"}, startTime)
 	g.Surprises = nil // isolate normal retries from the solo rule
@@ -94,14 +129,13 @@ func TestThreeRoundsTimeoutAndNoWinner(t *testing.T) {
 		host(t, g, "reveal")
 		deny(t, g, "host", Action{Type: "next"})
 		host(t, g, "pick")
-		host(t, g, "timer")
+		host(t, g, "open")
 		if i == 0 {
-			if g.expire(startTime.Add(29999 * time.Millisecond)) {
-				t.Fatal("early timeout")
-			}
-			end := startTime.Add(30 * time.Second)
-			if g.act("a", Action{Type: "buzz", Turn: g.Turn}, end) == nil || !g.expire(end) {
-				t.Fatal("deadline must be exclusive")
+			deny(t, g, "a", Action{Type: "skip"})
+			step(t, g, "host", Action{Type: "skip"}, startTime.Add(time.Hour))
+			deny(t, g, "a", Action{Type: "buzz"})
+			if g.Outcome != "unanswered" || g.snapshot("a", nil).Question.Answer != "Beaver" {
+				t.Fatal("host must be able to close and reveal the unanswered clue")
 			}
 		} else {
 			for _, id := range []string{"a", "b"} {
@@ -278,7 +312,7 @@ func TestSurprisePrivacyAndScoring(t *testing.T) {
 	}
 	deny(t, g, "b", Action{Type: "price", Bet: 42})
 	deny(t, g, "host", Action{Type: "price", Bet: 42})
-	deny(t, g, "host", Action{Type: "timer"})
+	deny(t, g, "host", Action{Type: "open"})
 	deny(t, g, "a", Action{Type: "buzz"})
 	for _, bad := range []int{-1, 0, 976} {
 		deny(t, g, "a", Action{Type: "price", Bet: bad})
@@ -289,7 +323,7 @@ func TestSurprisePrivacyAndScoring(t *testing.T) {
 	}
 	deny(t, g, "a", Action{Type: "price", Bet: 1})
 	deny(t, g, "a", Action{Type: "buzz"})
-	host(t, g, "timer")
+	host(t, g, "open")
 	deny(t, g, "b", Action{Type: "buzz"})
 	step(t, g, "a", Action{Type: "buzz"}, startTime)
 	deny(t, g, "b", Action{Type: "buzz"})
@@ -301,7 +335,7 @@ func TestSurprisePrivacyAndScoring(t *testing.T) {
 	host(t, g, "back")
 	step(t, g, "a", Action{Type: "pick", Index: 1}, startTime)
 	step(t, g, "a", Action{Type: "price", Bet: 1}, startTime)
-	host(t, g, "timer")
+	host(t, g, "open")
 	step(t, g, "a", Action{Type: "buzz"}, startTime)
 	step(t, g, "host", Action{Type: "judge", Correct: true}, startTime)
 	if g.player("a").Score != -1174 || g.Stake != 1 {
@@ -315,9 +349,10 @@ func TestSurprisePrivacyAndScoring(t *testing.T) {
 	host(t, g, "pick")
 	deny(t, g, "a", Action{Type: "price", Bet: 1576})
 	step(t, g, "a", Action{Type: "price", Bet: 1575}, startTime)
-	host(t, g, "timer")
-	if !g.expire(startTime.Add(window)) || g.expire(startTime.Add(window)) || g.player("a").Score != -2749 {
-		t.Fatal("surprise timeout must charge exactly once")
+	host(t, g, "open")
+	step(t, g, "host", Action{Type: "skip"}, startTime.Add(time.Hour))
+	if g.Outcome != "unanswered" || g.player("a").Score != -1174 {
+		t.Fatal("closing an unanswered surprise should not charge a stake")
 	}
 	host(t, g, "next")
 	if g.Phase != betting || g.player("a").Score != 1 || g.player("a").Bet != 0 {
@@ -335,4 +370,44 @@ func TestSkipUnpricedSurprise(t *testing.T) {
 		t.Fatal("unpriced skip exposed a clue or changed scores")
 	}
 	host(t, g, "next")
+}
+
+func TestHolidaySecondRoundScores(t *testing.T) {
+	g := setupGame(2)
+	g.Quiz.Theme = "christmas"
+	g.Quiz.Rounds[0][0].Questions[0].Value = 1000
+	g.Quiz.Rounds[1][0].Questions = []Question{
+		{Value: 300, Text: "Film?", Answer: "Answer"},
+		{Value: 900, Text: "Year?", Answer: "Answer", Image: "/pictures/greeting-c.png"},
+		{Value: 1500, Text: "Game?", Answer: "Answer"},
+	}
+	if err := g.Quiz.validate(); err != nil {
+		t.Fatal(err)
+	}
+	step(t, g, "host", Action{Type: "start", Player: "a"}, startTime)
+	g.Surprises = []spot{{1, 0, 1}}
+	host(t, g, "reveal")
+	step(t, g, "host", Action{Type: "next", Force: true}, startTime)
+	host(t, g, "reveal")
+	tiles := g.snapshot("a", nil).Categories[0].Tiles
+	if g.Maximum != 1500 || tiles[0].Value != 300 || tiles[1].Value != 900 || !tiles[1].Image || tiles[2].Value != 1500 {
+		t.Fatal("holiday board prices should not include a previous-board offset", tiles)
+	}
+	host(t, g, "pick")
+	host(t, g, "open")
+	step(t, g, "a", Action{Type: "buzz"}, startTime)
+	step(t, g, "host", Action{Type: "judge", Correct: true}, startTime)
+	if g.player("a").Score != 300 {
+		t.Fatal("incorrect credit")
+	}
+	host(t, g, "back")
+	step(t, g, "a", Action{Type: "pick", Index: 1}, startTime)
+	deny(t, g, "a", Action{Type: "price", Bet: 1501})
+	step(t, g, "a", Action{Type: "price", Bet: 1500}, startTime)
+	host(t, g, "open")
+	step(t, g, "a", Action{Type: "buzz"}, startTime)
+	host(t, g, "judge")
+	if g.player("a").Score != -1200 {
+		t.Fatal("incorrect holiday stake")
+	}
 }

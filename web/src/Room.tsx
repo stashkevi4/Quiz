@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import {
   ArrowRight,
+  BookOpen,
   Check,
   Copy,
   Crown,
   Eye,
   Image as Picture,
   LockKeyhole,
+  Mic,
   MonitorPlay,
   Music2,
   TreePine,
@@ -176,11 +178,7 @@ export function Room({
               ) : (
                 <Zap fill="currentColor" />
               )}
-              {final
-                ? 'Фінал'
-                : state.theme === 'christmas'
-                  ? 'Різдвяна гра'
-                  : 'Раунд ' + state.round + ' з ' + state.total}
+              {final ? 'Фінал' : 'Раунд ' + state.round + ' з ' + state.total}
             </span>
             <span>
               {state.me === 'host' ? (
@@ -387,6 +385,13 @@ function Board(props: RoomProps) {
   const revealing = s.phase === 'revealing'
   const chooser = s.chooser === s.me
   const cats = s.categories!
+  const allRevealed = s.revealed === cats.length
+  const [selection, setSelection] = useState<{ turn: number; index: number }>()
+  const current = selection?.turn === s.turn ? selection.index : revealing ? s.revealed - 1 : -1
+  const intro = host ? cats[current] : undefined
+  function showIntro(index: number) {
+    setSelection({ turn: s.turn, index })
+  }
   const rows = Math.max(...cats.map((c) => c.tiles.length))
   const area = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -407,7 +412,9 @@ function Board(props: RoomProps) {
     <>
       <div className="board-actions">
         <h2>
-          {revealing ? (
+          {revealing && allRevealed && !host ? (
+            'Ведучий представляє категорії'
+          ) : revealing ? (
             'Відкрито категорій ' + s.revealed + ' / ' + cats.length
           ) : s.complete ? (
             'Раунд завершено!'
@@ -420,36 +427,68 @@ function Board(props: RoomProps) {
           )}
         </h2>
         {revealing ? (
-          host && (
+          host &&
+          (allRevealed ? (
+            <button className="primary" onClick={() => send('beginBoard')}>
+              До запитань <ArrowRight />
+            </button>
+          ) : (
             <button className="primary" onClick={() => send('reveal')}>
               <Eye />
               Відкрити категорію
             </button>
-          )
+          ))
         ) : (
           <Next {...props} />
         )}
       </div>
+      {intro?.description && (
+        <aside className="category-intro" aria-live="polite">
+          <div>
+            <strong>
+              <Mic aria-hidden="true" />
+              {intro.name}
+            </strong>
+            <p>{intro.description}</p>
+          </div>
+          <button aria-label="Сховати опис" onClick={() => showIntro(-1)}>
+            <X />
+          </button>
+        </aside>
+      )}
       <div className="board-scroll">
         <div
           className="board"
           ref={area}
           style={{
             gridTemplateColumns: 'repeat(' + cats.length + ',minmax(0,1fr))',
+            gridTemplateRows: 'minmax(58px,max-content) repeat(' + rows + ', minmax(48px,1fr))',
             minWidth: cats.length * 116,
           }}
         >
           {cats.map((cat, c) => (
-            <section
-              key={c}
-              style={{ gridTemplateRows: 'minmax(58px,1fr) repeat(' + rows + ', minmax(48px,1fr))' }}
-            >
-              <h3 className={cat.name ? 'revealed' : ''}>{cat.name || <LockKeyhole />}</h3>
+            <section key={c}>
+              <h3 className={cat.name ? 'revealed' : ''}>
+                {host && cat.description ? (
+                  <button
+                    className="category-title"
+                    aria-label={'Опис категорії «' + cat.name + '»'}
+                    aria-expanded={current === c}
+                    onClick={() => showIntro(current === c ? -1 : c)}
+                  >
+                    <BookOpen aria-hidden="true" />
+                    {cat.name}
+                  </button>
+                ) : (
+                  cat.name || <LockKeyhole />
+                )}
+              </h3>
               {cat.tiles.map((tile, i) => (
                 <button
                   key={i}
                   aria-label={cat.name + ' ' + tile.value}
                   className={
+                    'tile ' +
                     (tile.used ? 'used' : !cat.name ? 'hidden' : '') +
                     (tile.value >= 10000 ? ' large-value' : '')
                   }

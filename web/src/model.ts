@@ -1,5 +1,5 @@
 export type Question = { value?: number; text: string; answer: string; image?: string }
-export type Category = { name: string; questions: Question[] }
+export type Category = { name: string; description?: string; questions: Question[] }
 export type Quiz = { theme?: 'christmas'; rounds: Category[][]; topic: string; final: Question }
 export type Player = {
   id: string
@@ -30,7 +30,6 @@ export type State = {
   surprise?: boolean
   maximum?: number
   me: string
-  now: number
   phase:
     | 'lobby'
     | 'ready'
@@ -53,10 +52,13 @@ export type State = {
   chooser: string
   revealed: number
   complete: boolean
-  categories?: { name: string; tiles: { value: number; used: boolean; image: boolean }[] }[]
+  categories?: {
+    name: string
+    description?: string
+    tiles: { value: number; used: boolean; image: boolean }[]
+  }[]
   topic?: string
   question?: Question
-  deadline: number
   buzzes: { id: string; delay: number }[] | null
   attempted: string[] | null
   outcome?: string

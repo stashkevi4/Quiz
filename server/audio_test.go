@@ -66,13 +66,15 @@ func TestMusicUploadsAndReload(t *testing.T) {
 		return request(http.MethodPost, "/api/rooms", data, want)
 	}
 	create(400) // nonexistent keys
-	q.Songs[0].Clips = []string{short, short, short}
+	q.Songs[0].Clips = []string{short, short}
 	create(400)
 	q.Songs[0].Clips = []string{long, long, long, short}
+	create(400)
+	q.Songs[0].Clips = []string{long, long, short}
 	create(200)
-	q.Songs[0].Clips = []string{one, one, one, one}
+	q.Songs[0].Clips = []string{one, one, one}
 	create(200)
-	q.Songs[0].Clips = []string{long, short, one, long}
+	q.Songs[0].Clips = []string{long, short, long}
 	var ticket struct{ Code string }
 	if err := json.Unmarshal(create(200).Body.Bytes(), &ticket); err != nil {
 		t.Fatal(err)
@@ -99,7 +101,7 @@ func TestMusicUploadsAndReload(t *testing.T) {
 		t.Fatal(err)
 	}
 	v := again.game.snapshot("host", nil)
-	if v.Music.Part != 1 || v.Music.Clips[0] != long || v.Music.Clips[3] != long || v.Attempted[0] != p.ID || v.Music.Previous[0].ID != p.ID {
+	if v.Music.Part != 1 || v.Music.Clips[0] != long || v.Music.Clips[2] != long || v.Attempted[0] != p.ID || v.Music.Previous[0].ID != p.ID {
 		t.Fatal("lost audio, lockout or previous race")
 	}
 }

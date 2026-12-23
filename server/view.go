@@ -1,7 +1,5 @@
 package main
 
-import "time"
-
 // Only this projection is sent over the socket. Tokens, unopened questions
 // and other players' private submissions stay on the server.
 type participant struct {
@@ -22,8 +20,9 @@ type tile struct {
 	Image bool `json:"image"`
 }
 type column struct {
-	Name  string `json:"name"`
-	Tiles []tile `json:"tiles"`
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"`
+	Tiles       []tile `json:"tiles"`
 }
 type view struct {
 	Music      *musicView    `json:"music,omitempty"`
@@ -31,7 +30,6 @@ type view struct {
 	Surprise   bool          `json:"surprise,omitempty"`
 	Maximum    int           `json:"maximum,omitempty"`
 	Me         string        `json:"me"`
-	Now        int64         `json:"now"`
 	Phase      string        `json:"phase"`
 	Turn       int           `json:"turn"`
 	Players    []participant `json:"players"`
@@ -43,14 +41,13 @@ type view struct {
 	Complete   bool          `json:"complete"`
 	Topic      string        `json:"topic,omitempty"`
 	Question   *Question     `json:"question,omitempty"`
-	Deadline   int64         `json:"deadline"`
 	Buzzes     []Buzz        `json:"buzzes"`
 	Attempted  []string      `json:"attempted"`
 	Outcome    string        `json:"outcome,omitempty"`
 }
 
 func (g *Game) snapshot(id string, online map[string]bool) view {
-	v := view{Me: id, Now: time.Now().UnixMilli(), Phase: g.Phase, Turn: g.Turn, Round: g.Round + 1, Total: len(g.Quiz.Rounds), Chooser: g.Chooser, Players: []participant{}}
+	v := view{Me: id, Phase: g.Phase, Turn: g.Turn, Round: g.Round + 1, Total: len(g.Quiz.Rounds), Chooser: g.Chooser, Players: []participant{}}
 	host := id == "host"
 	v.Theme = g.Quiz.Theme
 	for _, p := range g.Players {
@@ -77,6 +74,9 @@ func (g *Game) snapshot(id string, online map[string]bool) view {
 			var col column
 			if c < g.Revealed {
 				col.Name = cat.Name
+				if host {
+					col.Description = cat.Description
+				}
 			}
 			for i, q := range cat.Questions {
 				col.Tiles = append(col.Tiles, tile{g.Base + q.Value, g.Used[c][i], c < g.Revealed && q.Image != ""})
@@ -96,7 +96,6 @@ func (g *Game) snapshot(id string, online map[string]bool) view {
 			q.Answer = ""
 		}
 		v.Question = &q
-		v.Deadline = g.Deadline
 		v.Buzzes = g.Buzzes
 		v.Outcome = g.Outcome
 		v.Attempted = g.Attempted

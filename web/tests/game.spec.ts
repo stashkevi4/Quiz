@@ -3,7 +3,11 @@ import { test, expect, type Page } from '@playwright/test'
 const btn = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 const capture = async (p: Page, name: string) => {
   await p.evaluate(() => document.fonts.ready)
-  await p.screenshot({ path: test.info().outputPath(name + '.png'), fullPage: true })
+  await p.screenshot({
+    path: test.info().outputPath(name + '.png'),
+    fullPage: true,
+    animations: 'disabled',
+  })
   expect(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
 }
 async function enter(p: Page, code: string, name: string) {
@@ -37,6 +41,7 @@ test('A host and two players play through the final', async ({ page: host, brows
     await btn(host, 'Відкрити категорію').click()
     if (i < 5) await expect(host.locator('.revealed')).toHaveCount(i + 1)
   }
+  await btn(host, 'До запитань').click()
   await expect(btn(a, 'Тварини 600')).toBeEnabled()
   await expect(btn(b, 'Тварини 600')).toBeDisabled()
   await host.waitForTimeout(400)
@@ -68,7 +73,7 @@ test('A host and two players play through the final', async ({ page: host, brows
   expect(picked).not.toBe('')
   await expect(btn(a, 'Чекайте старту')).toBeDisabled()
   await expect(b.getByText(answer)).toHaveCount(0)
-  await btn(host, 'Запустити таймер').click()
+  await btn(host, 'Дозволити відповідати').click()
   await capture(a, 'buzz-mobile')
   await btn(a, 'Відповісти').tap()
   await btn(b, 'Перевірити час').tap()
@@ -77,7 +82,8 @@ test('A host and two players play through the final', async ({ page: host, brows
   await btn(host, 'Неправильно −$600').click()
   await expect(a.getByText('Ви вже відповідали на це запитання')).toBeVisible()
   await expect(a.locator('.gamebar')).toContainText('−$600')
-  await expect(b.locator('.clock')).toContainText('00:30')
+  await expect(btn(b, 'Відповісти')).toBeEnabled()
+  await expect(btn(host, 'Немає відповіді')).toBeVisible()
   await btn(b, 'Відповісти').tap()
   await btn(host, 'Правильно +$600').click()
   await expect(a.locator('.answer')).toHaveText(answer)
@@ -142,6 +148,8 @@ test('Custom three-round quiz with uploaded GIF and draft recovery', async ({ pa
       await page.locator('.categories button').first().click()
     } else await page.locator('.final-link').click()
     await page.getByPlaceholder('Введіть назву').fill('Тема ' + i)
+    if (i === 1) await page.getByLabel('Опис для ведучого').fill('Мій вступ для гравців.')
+    if (i === 4) await expect(page.getByLabel('Опис для ведучого')).toHaveCount(0)
     await page.getByPlaceholder('Текст запитання').fill('Запитання ' + i)
     await page.getByPlaceholder('Відповідь для ведучого').fill('Відповідь ' + i)
     if (i === 1) {
@@ -157,11 +165,18 @@ test('Custom three-round quiz with uploaded GIF and draft recovery', async ({ pa
   }
   await page.reload()
   await expect(page.locator('.categories')).toContainText('Тема 1')
+  await page.locator('.categories button').first().click()
+  await expect(page.getByLabel('Опис для ведучого')).toHaveValue('Мій вступ для гравців.')
+  await btn(page, 'Зберегти').click()
   await btn(page, 'Створити кімнату').click()
   await expect(page.locator('.invite strong')).toHaveText(/^\d{6}$/)
 })
 
-test('Server timeout, resume and multiple rounds', async ({ page: host, browser, baseURL }) => {
+test('Host closes unanswered questions after reconnecting across multiple rounds', async ({
+  page: host,
+  browser,
+  baseURL,
+}) => {
   test.setTimeout(75000)
   const player = await browser.newPage({ baseURL, viewport: { width: 360, height: 740 } })
   await host.goto('/#create')
@@ -177,8 +192,15 @@ test('Server timeout, resume and multiple rounds', async ({ page: host, browser,
     for (let i = 1; i <= 6; i++) {
       await btn(host, 'Відкрити категорію').click()
       await expect(host.locator('.revealed')).toHaveCount(i)
+      await expect(host.locator('.category-intro strong')).toHaveText(
+        await host
+          .locator('.board h3')
+          .nth(i - 1)
+          .innerText(),
+      )
     }
-    await expect(host.locator('.board section').first().locator('button')).toHaveText(
+    await btn(host, 'До запитань').click()
+    await expect(host.locator('.board section').first().locator('.tile')).toHaveText(
       [200, 400, 600, 800, 1000].map((n) => String(n + 1000 * (round - 1))),
     )
     if (round === 1) {
@@ -188,13 +210,22 @@ test('Server timeout, resume and multiple rounds', async ({ page: host, browser,
         await btn(host, 'Пропустити запитання').click()
         await btn(host, 'Тварини 800').click()
       }
-      await btn(host, 'Запустити таймер').click()
+      await btn(host, 'Дозволити відповідати').click()
       await expect(btn(player, 'Відповісти')).toBeEnabled()
       player.once('dialog', (d) => d.accept())
       await btn(player, 'Вийти').click()
       await btn(player, 'Повернутися до гри ' + code).click()
       await expect(btn(player, 'Відповісти')).toBeEnabled()
-      await expect(player.getByText('Час вийшов')).toBeVisible({ timeout: 35000 })
+      await host.reload()
+      await expect(btn(host, 'Немає відповіді')).toBeEnabled()
+      await expect(host.locator('.clock')).toHaveCount(0)
+      await expect(player.locator('.clock')).toHaveCount(0)
+      await expect(btn(player, 'Відповісти')).toBeEnabled()
+      await capture(host, 'quiz-open')
+      await btn(host, 'Немає відповіді').click()
+      await expect(player.getByText('Запитання без відповіді')).toBeVisible()
+      await expect(player.locator('.answer')).toBeVisible()
+      await expect(player.locator('.gamebar')).toContainText('$0')
       await btn(host, 'До поля').click()
       await expect(player.locator('.board-actions')).toContainText('Оберіть запитання')
     }
@@ -220,7 +251,7 @@ test('Host can open a local player tab if a Wi-Fi invitation is unavailable', as
   await player.close()
 })
 
-test('Christmas board has 30 clues, three solo stakes and a private final', async ({
+test('Christmas game has 60 clues, speeches, hidden song titles, three solo stakes and a private final', async ({
   page: host,
   browser,
   baseURL,
@@ -240,24 +271,56 @@ test('Christmas board has 30 clues, three solo stakes and a private final', asyn
   await host.locator('.holiday-banner').click()
   await expect(host.locator('.categories small')).toHaveCount(6)
   await capture(host, 'xmas-editor')
+  await btn(host, 'Раунд 2').click()
+  await expect(host.locator('.categories small')).toHaveText([
+    ...Array(6).fill('300 · 600 · 900 · 1200 · 1500'),
+  ])
+  await capture(host, 'new-year-editor')
   await btn(host, 'Створити кімнату').click()
   const code = await host.locator('.invite strong').innerText()
   await enter(a, code, 'Катя')
   await enter(b, code, 'Денис')
   await btn(host, 'Катя').click()
   await btn(host, 'Почати раунд').click()
+  const intro = host.locator('.category-intro')
+  await expect(intro).toHaveCount(0)
   for (let i = 1; i <= 6; i++) {
     await btn(host, 'Відкрити категорію').click()
     await expect(host.locator('.revealed')).toHaveCount(i)
+    await expect(intro.locator('strong')).toHaveText(
+      await host
+        .locator('.board h3')
+        .nth(i - 1)
+        .innerText(),
+    )
+    await expect(intro.locator('p')).toHaveText(/.{50}/)
+    if (i === 4) {
+      await expect(intro).toContainText('Google Перекладачі')
+      await expect(intro).toContainText('оригінальну назву пісні англійською')
+      await capture(host, 'read-intro')
+      await expect(host.locator('.scores')).toBeInViewport({ ratio: 1 })
+    }
   }
+  await expect(a.locator('.category-intro')).toHaveCount(0)
+  await expect(a.locator('.board button:enabled')).toHaveCount(0)
+  await host.reload()
+  await expect(intro).toContainText('Що в роті - те і свято')
+  await expect(intro).toContainText('вгадайте страву або продукт')
+  await btn(host, 'До запитань').click()
+  await expect(intro).toHaveCount(0)
+  await btn(host, 'Опис категорії «Кіно з AliExpress»').click()
+  await expect(intro).toContainText('на AliExpress продають фільми')
+  await expect(intro).toContainText('за текстом та емодзі')
+  await btn(host, 'Сховати опис').click()
+  await expect(intro).toHaveCount(0)
   await expect(a.locator('.board button:enabled')).toHaveCount(30)
   await expect(a.locator('.board h3')).toHaveText([
     'Новорічний треш',
-    'Кіно, яке ми всі бачили',
-    'Абсурдна ерудиція',
-    'Новорічні пісні (прямий переклад)',
+    'Хо-хо-холівуд',
+    'Нащо мені ця інформація?',
+    'Караоке для тих, хто не знає англійської',
     'Кіно з AliExpress',
-    'Свята на смак',
+    'Що в роті - те і свято',
   ])
   await host.waitForTimeout(350)
   await capture(host, 'xmas-board')
@@ -271,35 +334,242 @@ test('Christmas board has 30 clues, three solo stakes and a private final', asyn
   ]
   const food = [
     ['Волині', 'Кутя'],
-    ['Маріса Наранхо', '12 виноградин'],
-    ['Ванкувера', 'Мандарин'],
-    ['Вінниччини', 'Холодець зі свинячих ніжок'],
-    ['Метрополітен-музею', 'Вінегрет і оцет'],
+    ['Дрездені', 'Штолен'],
+    ['свині в ковдрах', 'У бекон.'],
+    ['на відкритому вогні', 'Каштани.'],
+    ['Вінниччини', 'Холодець.'],
   ]
-  const harderAnswers = [
-    ['Корок', 'Санта-Клаус', 'Нью-Йорк і куля'],
-    ['Титанік', 'Матриця', 'Назад у майбутнє'],
-    ['Венера', 'Коалу', 'Ейфелева вежа'],
-    songs.slice(2),
-    ['Гаррі Поттер і філософський камінь', '«Ельф»', 'Міцний горішок'],
+  const firstThreeCategories = [
+    ['вимкнули світло', 'Павербанк / ліхтарик / гірлянда на батарейках.'],
+    ['білизну', 'Червону.'],
+    ['«нічого не треба»', 'Шкарпетки, гель для душу, чашка.'],
+    ['12 штук', 'Виноградини.'],
+    ['у формі овоча', 'Огірок.'],
+    ['хотів купити', 'Зубну щітку.'],
+    ['три розміри', 'Серце.'],
+    ['місіс Візлі', 'В’язаний светр. Ронові щороку діставався бордовий, а він не любив цей колір.'],
+    ['до спагеті', 'Кленовий сироп.'],
+    ['Полярний експрес', 'Дзвін дзвіночка з упряжки Санти.'],
+    ['разом із печивом', 'Молоко.'],
+    ['з червоним носом', 'Рудольф.'],
+    ['рахувати й Марлі', 'Чотири.'],
+    ['зі справжнього срібла', 'Мішуру.'],
+    ['KFC на Різдво', 'Японія.'],
+  ]
+  const films = [
+    ['блискучий сонце ✨🧊', 'Сутінки'],
+    ['сердитий огірок 🥒🎄', 'Грінч'],
+    ['зуби 100 штук 🦖🌴', 'Парк Юрського періоду'],
+    ['раптом лев 🦁🎲', 'Джуманджі'],
+    ['кукурудза 🌽🚀', 'Інтерстеллар'],
+  ]
+  const secondAnswers = [
+    'Кевін',
+    'Барбі',
+    'Олаф',
+    'Макклейн',
+    'Віллі Вонка',
+    '2021 рік',
+    '2003 рік',
+    '2008 рік',
+    '2011 рік',
+    '1992 рік',
+    'Монополія',
+    'Catan',
+    'EXIT. Зникнення Холмса',
+    'Вибухові кошенята',
+    'Манчкін',
+    'Попелюшка',
+    'Рукавичка',
+    'Троє поросят',
+    'Ріпка',
+    'Коза-дереза',
+    'А. Запросити на боулінг або на ковзанку.',
+    'Г. У мене немає грошей.',
+    'Б. Їдьте — приїдете.',
+    'В. Фотографувала бабусю, щоб та вибрала хустку на похорон.',
+    'Б. В навушниках я ще не срав.',
+    'Гуси',
+    'Хрещатик',
+    'Старі фотографії',
+    'Юний орел',
+    'Сніг',
   ]
   async function checkClue(index: number) {
     await expect(a.locator('.buzz')).toBeInViewport()
-    if (index === 23 || index >= 25) {
-      const prompt = a.locator('.prompt h2')
-      await expect(prompt).toContainText(index === 23 ? 'Детектор підробок' : food[index - 25][0])
-      await expect(prompt).not.toContainText(/ельф|кутя|виноград|мандарин|холодець|вінегрет|оцет/i)
-      await capture(a, index === 23 ? 'elf-mobile' : 'food-mobile-' + (index - 24) * 200)
+    if (index >= 30) {
+      if (index < 35) {
+        const rebus = a.locator('.prompt.rebus h2')
+        await expect(rebus).toBeVisible()
+        const emoji = await rebus.innerText()
+        const parts = new Intl.Segmenter('uk', { granularity: 'grapheme' }).segment(emoji)
+        expect([...parts].filter(({ segment }) => segment.trim())).toHaveLength(6)
+        if (index === 30) await capture(a, 'holiday-emoji')
+        if (index === 31) {
+          expect(emoji).toBe('🎀 👱‍♀️ 💅🏻 🚗 🛼 🩷')
+          await capture(a, 'barbie-mobile')
+        }
+        if (index === 34) {
+          expect(emoji).toBe('🎩 🍫 🏭 🍬 🎫 🛗')
+          await capture(a, 'wonka-mobile')
+        }
+      } else if (index < 40) {
+        const speeches = [
+          ['a', 'втратив нюх', /зняли маски.*😷$/],
+          ['f', 'як батько і як дідусь', /вперше виступила.*Євробаченні.*🎤$/],
+          ['e', 'Євро-2012', /Lasha Tumbai.*фінансова криза.*🎶$/],
+          ['g', 'не маю права розповідати казку', /«йолкою».*🎄$/],
+          ['h', 'На очах змінюється історія', /гривня.*купони.*💸$/],
+        ] as const
+        const [id, excerpt, clue] = speeches[index - 35]
+        for (const p of [a, b, host]) {
+          const img = p.locator('.prompt img')
+          await expect(img).toBeVisible()
+          await expect(img).toHaveAttribute('src', '/pictures/greeting-' + id + '.jpg')
+          await expect(p.locator('.prompt h2')).toContainText(excerpt)
+          await expect(p.locator('.year-hint')).toHaveText(clue)
+          await expect
+            .poll(() => img.evaluate((el) => (el as HTMLImageElement).naturalWidth))
+            .toBeGreaterThan(480)
+          await expect(p.locator('.prompt')).not.toContainText(secondAnswers[index - 30].slice(0, 4))
+        }
+        await expect(a.locator('.year-hint')).toBeInViewport({ ratio: 1 })
+        await expect(a.locator('.buzz')).toBeInViewport({ ratio: 1 })
+        await capture(a, 'holiday-speech-' + index)
+        if (index === 35) await capture(host, 'holiday-speech-host')
+      } else if (index < 45) {
+        await expect(b.locator('.prompt.rating p')).toHaveText('★☆☆☆☆')
+        const hints = [
+          'Дякую за сімейні цінності',
+          'дві цеглини',
+          'Зникнення Холмса — це ще нічого',
+          'боюся навіть власного кота',
+          'твій напарник — зрадник',
+        ]
+        const review = a.locator('.prompt.rating h2')
+        await expect(review).toContainText(hints[index - 40])
+        await expect(review).not.toContainText(/Монополія|Catan|EXIT|Вибухові кошенята|Манчкін/i)
+        await expect(review).toBeInViewport({ ratio: 1 })
+        await expect(a.locator('.buzz')).toBeInViewport({ ratio: 1 })
+        await expect(host.locator('.scores')).toBeInViewport({ ratio: 1 })
+        if (index === 42) await capture(a, 'holiday-review')
+        if (index === 44) {
+          await capture(a, 'munchkin-mobile')
+          await capture(host, 'munchkin-host')
+        }
+      } else if (index < 50) {
+        const hints = [
+          'відвідування корпоративного заходу',
+          'Евакуацію через єдиний вихід провів службовий собака',
+          'два проєкти було повністю ліквідовано',
+          'переміщення сільськогосподарського',
+          'застосуванням холодної зброї',
+        ]
+        const tale = a.locator('.prompt.quote h2')
+        await expect(tale).toContainText(hints[index - 45])
+        await expect(tale).not.toContainText(/попелюшк|рукавичк|поросят|ріпк|коза-дереза/i)
+        await expect(tale).toBeInViewport({ ratio: 1 })
+        await expect(a.locator('.buzz')).toBeInViewport({ ratio: 1 })
+        await expect(host.locator('.scores')).toBeInViewport({ ratio: 1 })
+        if (index === 46) {
+          await expect(a.locator('.prompt.quote p')).toHaveText('Акт про нещасний випадок')
+          await capture(a, 'mitten-mobile')
+          await capture(host, 'mitten-host')
+        }
+        if (index === 47) await capture(a, 'piglets-mobile')
+      } else if (index < 55) {
+        const id = 'cbafe'[index - 50]
+        for (const p of [host, a, b]) {
+          const shot = p.locator('.thread-shot img')
+          await expect(shot).toHaveCount(1)
+          await expect(shot).toHaveAttribute('src', '/pictures/thread-' + id + '.png')
+          await expect.poll(() => shot.evaluate((el) => el.naturalWidth)).toBeGreaterThan(400)
+          await expect(p.locator('.prompt li')).toHaveCount(4)
+          await expect(p.locator('.prompt ol')).toContainText(secondAnswers[index - 30])
+          await expect(p.locator('.correct-choice,.thread-reply,.answer')).toHaveCount(0)
+          if (index === 52) {
+            await expect(p.locator('.thread-mask')).toBeVisible()
+            await expect(p.locator('.prompt')).not.toContainText(/Укрзалізниця|ukrainianrailways/i)
+          }
+          if (index === 53) {
+            await expect(shot).toHaveAttribute('alt', /бабині 300/)
+            await expect(p.locator('.thread-mask')).toBeVisible()
+            await expect(p.locator('.thread-shot img[src$="-reply.png"]')).toHaveCount(0)
+          }
+        }
+        await expect(a.locator('.buzz')).toBeInViewport({ ratio: 1 })
+        await expect(a.locator('.prompt li').last()).toBeInViewport({ ratio: 1 })
+        await capture(host, 'threads-host-' + id)
+        await capture(a, 'threads-mobile-' + id)
+        await btn(a, 'Збільшити допис').click()
+        const enlarged = a.getByRole('dialog', { name: 'Допис у Threads' })
+        await expect(enlarged).toBeVisible()
+        await expect(enlarged.locator('img')).toHaveCount(1)
+        if (index === 52 || index === 53) await expect(enlarged.locator('.thread-mask')).toBeVisible()
+        if (index === 54) await capture(a, 'threads-zoom')
+        await btn(a, 'Зменшити допис').click()
+        await expect(a.locator('.image-large')).toHaveCount(0)
+        if (index === 52 || index === 53) {
+          await btn(host, 'Показати відповідь').click()
+          await expect(host.locator('.key p')).toHaveText(secondAnswers[index - 30])
+          await expect(a.locator('.thread-mask')).toBeVisible()
+          await expect(host.locator('.thread-mask')).toBeVisible()
+          await btn(host, 'Сховати відповідь').click()
+        }
+      } else if (index >= 55) {
+        for (const p of [a, b, host]) {
+          const poster = p.locator('.prompt .lyrics-art')
+          await expect(poster.locator('.title-cover')).toHaveCount(0)
+          await expect(poster.locator('img')).toHaveAttribute(
+            'src',
+            '/pictures/lyrics-' + 'abedc'[index - 55] + '.jpg',
+          )
+          await expect
+            .poll(() => poster.locator('img').evaluate((el) => el.naturalWidth))
+            .toBeGreaterThanOrEqual(1200)
+          await expect(p.locator('.prompt')).not.toContainText(secondAnswers[index - 30])
+        }
+        await capture(a, 'poster-' + index)
+        await capture(host, 'illustration-' + index)
+        if (index === 55) {
+          await btn(a, 'Збільшити постер').click()
+          await expect(a.getByRole('dialog', { name: 'Постер пісні' }).locator('img')).toBeVisible()
+          await btn(a, 'Зменшити постер').click()
+          await expect(a.locator('.image-large')).toHaveCount(0)
+          await btn(host, 'Показати відповідь').click()
+          await expect(host.locator('.key p')).toContainText('Гуси')
+          await expect(a.getByText(/Гуси|Wellboy/)).toHaveCount(0)
+          await btn(host, 'Сховати відповідь').click()
+          await capture(host, 'poster-host')
+        }
+      }
+      return
     }
-    if (index === 24) await capture(a, 'film-mobile')
+    if (index < firstThreeCategories.length) {
+      await expect(a.locator('.prompt h2')).toContainText(firstThreeCategories[index][0])
+      if (index === 7) await capture(a, 'hollywood-mobile')
+      if (index === 13) await capture(a, 'holiday-trivia-mobile')
+    }
+    if (index >= 20 && index < 25) {
+      const [hint, title] = films[index - 20]
+      const prompt = a.locator('.prompt h2')
+      await expect(prompt).toContainText(hint)
+      await expect(prompt).not.toContainText(title)
+      if (index === 21) await capture(a, 'film-mobile')
+    }
+    if (index >= 25) {
+      const prompt = a.locator('.prompt h2')
+      await expect(prompt).toContainText(food[index - 25][0])
+      await expect(prompt).not.toContainText(/кутя|виноград|штол+ен|бекон|каштан|холодець/i)
+      if (index === 29) await expect(prompt).toHaveText(/Яку страву просили подати на стіл\?$/)
+      await capture(a, 'food-mobile-' + (index - 24) * 200)
+    }
     if (index < 15 || index > 19) return
     const lines = a.locator('.prompt.verse h2')
     await expect(lines).toBeVisible()
     const text = await lines.innerText()
     expect(text.split('\n').length).toBeGreaterThanOrEqual(4)
-    expect(text).not.toMatch(
-      /Минулого Різдва|Дзеленчіть, дзвони|хочу на Різдво|з новим роком|колядка дзвонів|щедрик/i,
-    )
+    expect(text).not.toMatch(/Минулого Різдва|Дзеленчіть, дзвони|з новим роком|колядка дзвонів|щедрик/i)
     for (const name of songs) expect(text).not.toContain(name)
     await expect(host.locator('.prompt.verse h2')).toHaveText(text)
     if (index === 15) {
@@ -309,10 +579,72 @@ test('Christmas board has 30 clues, three solo stakes and a private final', asyn
       await capture(a, 'song-mobile')
     }
     if (index === 18) await capture(a, 'abba-mobile')
+    if (index === 17 || index === 19) {
+      const rows = text.split('\n')
+      if (index === 17) {
+        expect(rows).toHaveLength(12)
+        expect(rows[0]).toBe('Мені не треба багато на Різдво,')
+        expect(rows.at(-1)).toBe('Все, чого я хочу на Різдво — це ти.')
+      } else {
+        expect(rows).toHaveLength(16)
+        expect(rows[0]).toBe('Слухайте, як дзвони — ніжні срібні дзвони —')
+        expect(rows.slice(-2)).toEqual(Array(2).fill('Веселого, веселого, веселого, веселого Різдва!'))
+      }
+      await expect(a.locator('.buzz')).toBeInViewport({ ratio: 1 })
+      await expect(btn(host, 'Дозволити відповідати')).toBeInViewport({ ratio: 1 })
+      await expect(btn(host, 'Показати відповідь')).toBeInViewport({ ratio: 1 })
+      await capture(host, 'extended-song-host-' + index)
+      await capture(a, 'extended-song-mobile-' + index)
+      await a.locator('.prompt.verse').evaluate((el) => {
+        el.scrollTop = el.scrollHeight
+      })
+      await expect(a.locator('.buzz')).toBeInViewport({ ratio: 1 })
+      await capture(a, 'extended-song-end-' + index)
+    }
   }
   let surprises = 0
-  for (let i = 0; i < 30; i++) {
-    await host.locator('.board button').nth(i).click()
+  for (let i = 0; i < 30 + secondAnswers.length; i++) {
+    if (i === 30) {
+      expect([1, 2]).toContain(surprises)
+      await btn(host, 'Наступний раунд').click()
+      await expect(a.locator('.gamebar')).toContainText('Раунд 2 з 2')
+      for (let j = 1; j <= 6; j++) {
+        await btn(host, 'Відкрити категорію').click()
+        await expect(host.locator('.revealed')).toHaveCount(j)
+        await expect(intro.locator('strong')).toHaveText(
+          await host
+            .locator('.board h3')
+            .nth(j - 1)
+            .innerText(),
+        )
+        await expect(intro.locator('p')).toHaveText(/.{50}/)
+        if (j === 1) await expect(intro).toContainText('шість емодзі')
+        if (j === 2) await expect(intro).toContainText('який рік настав')
+        if (j === 4) await expect(intro).toContainText('мовою службових записок')
+      }
+      await host.setViewportSize({ width: 390, height: 844 })
+      await capture(host, 'read-intro-mobile')
+      await host.setViewportSize({ width: 1366, height: 800 })
+      await btn(host, 'До запитань').click()
+      await expect(a.locator('.board h3')).toHaveText([
+        'Кіногерої в емодзі',
+        'З яким роком вітали?',
+        'Настолки на 1 зірку',
+        'Казки в робочому чаті',
+        'Тредс, неси мене',
+        'Пісня за постером',
+      ])
+      await expect(a.locator('.board button:enabled')).toHaveText([
+        ...Array(6).fill(['300', '600', '900', '1200', '1500']).flat(),
+      ])
+      await expect(a.locator('.board button svg')).toHaveCount(15)
+      await capture(host, 'new-year-board')
+      await capture(a, 'new-year-mobile')
+    }
+    await host
+      .locator('.board .tile')
+      .nth(i < 30 ? i : i - 30)
+      .click()
     await host.locator('.prompt,.surprise-card').waitFor()
     if (await host.locator('.surprise-card').isVisible()) {
       surprises++
@@ -326,13 +658,14 @@ test('Christmas board has 30 clues, three solo stakes and a private final', asyn
         await capture(a, 'surprise-phone')
         await capture(host, 'surprise-host')
       }
-      const value = surprises === 1 ? 721 : surprises === 2 ? 1 : 1000
+      await expect(a.locator('.surprise-card input')).toHaveAttribute('max', i < 30 ? '1000' : '1500')
+      const value = surprises === 1 ? 721 : surprises === 2 ? 1 : 1500
       await a.getByPlaceholder('Ваша сума').fill(String(value))
       await btn(a, 'Відкрити запитання').tap()
       await expect(b.locator('.prompt')).toBeVisible()
       await checkClue(i)
       await expect(btn(a, 'Чекайте старту')).toBeDisabled()
-      await btn(host, 'Запустити таймер').click()
+      await btn(host, 'Дозволити відповідати').click()
       await expect(btn(a, 'Відповісти')).toBeEnabled()
       await expect(b.locator('.buzz')).toHaveCount(0)
       if (surprises === 1) await capture(b, 'spectator-phone')
@@ -341,36 +674,100 @@ test('Christmas board has 30 clues, three solo stakes and a private final', asyn
         host,
         (surprises === 1 ? 'Неправильно −$' : 'Правильно +$') + value.toLocaleString('uk-UA'),
       ).click()
-      await expect(a.locator('.gamebar')).toContainText(['', '−$721', '−$720', '$280'][surprises])
+      await expect(a.locator('.gamebar')).toContainText(['', '−$721', '−$720', '$780'][surprises])
     } else {
       await checkClue(i)
       await btn(host, 'Пропустити').click()
     }
     await expect(host.locator('.answer')).toBeVisible()
-    if (i >= 25) {
-      await expect(host.locator('.answer')).toContainText(food[i - 25][1])
-    } else if (i % 5 >= 2) {
-      await expect(host.locator('.answer')).toContainText(harderAnswers[Math.floor(i / 5)][(i % 5) - 2])
+    if (i >= 50 && i < 55) {
+      for (const p of [host, a, b]) {
+        await expect(p.locator('.correct-choice')).toHaveText(secondAnswers[i - 30])
+        if (i === 52 || i === 53) {
+          await expect(p.locator('.thread-mask')).toHaveCount(0)
+          await expect(p.locator('img[src$="-reply.png"]')).toHaveAttribute(
+            'src',
+            i === 52 ? '/pictures/thread-a-reply.png' : '/pictures/thread-f-reply.png',
+          )
+        } else {
+          await expect(p.locator('.thread-reply')).toHaveText(secondAnswers[i - 30].slice(3))
+        }
+      }
+      await capture(host, 'threads-solution-' + 'cbafe'[i - 50])
+      if (i === 53) {
+        await btn(host, 'Збільшити допис').click()
+        await expect(host.locator('dialog img')).toHaveCount(2)
+        await capture(host, 'threads-reply-large')
+        await btn(host, 'Зменшити допис').click()
+      }
     }
-    if (i < 29) await btn(host, 'До поля').click()
+    if (i >= 55) {
+      for (const p of [host, a, b]) {
+        await expect(p.locator('.answer')).toContainText(secondAnswers[i - 30])
+        await expect(p.locator('.clue-poster img')).toBeVisible()
+        await expect(p.locator('.title-cover')).toHaveCount(0)
+      }
+      await capture(a, 'poster-solution-' + i)
+    }
+    if (i >= 30) {
+      await expect(host.locator('.answer')).toContainText(secondAnswers[i - 30])
+    } else if (i >= 27) {
+      await expect(host.locator('.answer')).toHaveText(food[i - 25][1])
+    } else if (i >= 25) {
+      await expect(host.locator('.answer')).toContainText(food[i - 25][1])
+    } else if (i >= 20) {
+      await expect(host.locator('.answer')).toContainText(films[i - 20][1])
+    } else if (i >= 15) {
+      await expect(host.locator('.answer')).toContainText(songs[i - 15])
+    } else {
+      await expect(host.locator('.answer')).toHaveText(firstThreeCategories[i][1])
+    }
+    if (i !== 29 && i !== 30 + secondAnswers.length - 1) await btn(host, 'До поля').click()
   }
   expect(surprises).toBe(3)
   await btn(host, 'До фіналу').click()
-  await expect(a.locator('.topic')).toContainText('Гаррі Поттера')
+  await expect(a.locator('.topic')).toContainText('Історія святкової реклами')
   for (const p of [a, b]) {
     await btn(p, 'Поставити максимум').click()
     await btn(p, 'Підтвердити ставку').click()
   }
   await expect(host.locator('.done')).toHaveCount(2)
   await btn(host, 'Показати запитання').click()
-  await expect(a.locator('.prompt')).toContainText('анонімний пакунок')
-  await expect(a.getByText(/Дамблдор/)).toHaveCount(0)
+  await expect(a.locator('.prompt')).toContainText('червоно-білий костюм')
+  await btn(host, 'Показати відповідь').click()
+  await expect(host.locator('.key p')).toContainText('Coca-Cola. Її реклама зробила образ Санти')
+  await expect(a.getByText(/Coca-Cola/)).toHaveCount(0)
   await capture(a, 'final-phone')
   await host.goto('/#create')
   await expect(btn(host, 'Раунд 2')).toBeVisible()
   expect(errors).toEqual([])
   await a.close()
   await b.close()
+})
+
+test('New descriptions replace only the default introductions in saved quizzes', async ({ page }) => {
+  await page.goto('/#create')
+  await page.locator('.categories').waitFor()
+  await page.evaluate(() => {
+    const draft = JSON.parse(localStorage.quizDraft)
+    const categories = draft.quiz.rounds[0]
+    categories[0].description =
+      'Кого впізнаєте за довжиною шиї, а кого — за будівельними талантами? Згадайте, як живуть тварини та які рекорди їм належать.'
+    categories[1].description = 'Власний опис про подорожі'
+    categories[2].description = ''
+    localStorage.quizDraft = JSON.stringify(draft)
+  })
+  await page.reload()
+  await page.locator('.categories').waitFor()
+  for (const [name, text] of [
+    ['Тварини', /поведінку тварин/],
+    ['Навколо світу', 'Власний опис про подорожі'],
+    ['У космосі', ''],
+  ] as const) {
+    await page.getByText(name, { exact: true }).click()
+    await expect(page.getByLabel('Опис для ведучого')).toHaveValue(text)
+    await btn(page, 'Зберегти').click()
+  }
 })
 
 test('Christmas revisions upgrade stock clues while preserving host edits in saved drafts', async ({
@@ -380,13 +777,72 @@ test('Christmas revisions upgrade stock clues while preserving host edits in sav
   await page.locator('.categories').waitFor()
   await page.evaluate(() => {
     const draft = JSON.parse(localStorage.christmasDraft)
-    const questions = draft.quiz.rounds[0][3].questions
+    draft.quiz.rounds.length = 1
+    draft.count = 1
+    const trivia = draft.quiz.rounds[0][0]
+    trivia.description =
+      'Почнемо зі святкової метушні. Порахуємо порції салату, розшукаємо втікача з новорічної вечірки й дізнаємося, як один помилковий дзвінок став різдвяною традицією.'
+    trivia.questions[0] = {
+      value: 200,
+      text: 'Десятилітрове відро олів’є повне до країв. На скільки гостей вистачить салату, якщо кожному накласти по 250 мл і нікому не дати добавки?',
+      answer: '40 гостей. У відрі 10 000 мл, тобто 40 порцій по 250 мл.',
+    }
+    trivia.questions[1].text = 'Моя версія запитання'
+    const movie = draft.quiz.rounds[0][1]
+    movie.name = 'Кіно, яке ми всі бачили'
+    movie.description =
+      'Знайома історія? Перемикаєш канали, натрапляєш на фільм, який бачив разів десять, і знову дивишся до кінця. Пригадайте імена героїв, назви місць і впізнайте кіно за окремими сценами.'
+    movie.questions[0] = {
+      value: 200,
+      text: 'Як звали хлопчика, якого родина забула вдома у фільмі «Сам удома»?',
+      answer: 'Кевін Маккалістер. Достатньо імені Кевін.',
+    }
+    movie.questions[1].text = 'Власне запитання про кіно'
+    const facts = draft.quiz.rounds[0][2]
+    facts.name = 'Абсурдна ерудиція'
+    facts.description =
+      'Зараз перевіримо, де закінчується здоровий глузд і починається наука. Спершу вирішіть, що правда, а що вигадка. Далі за дивними фактами впізнавайте планету, тварину чи споруду.'
+    facts.questions[0] = {
+      value: 200,
+      text: 'Правда чи вигадка, що в одного восьминога аж три серця?',
+      answer: 'Правда. Два перекачують кров через зябра, а третє — по тілу.',
+    }
+    facts.questions[1].answer = 'Мій варіант'
+    const karaoke = draft.quiz.rounds[0][3]
+    karaoke.name = 'Новорічні пісні (прямий переклад)'
+    karaoke.description =
+      'Уявіть, що на вечірці зламалося караоке, а за мікрофон узявся онлайн-перекладач. Я зачитаю уривок дослівно українською, а ви назвіть святкову пісню англійською.'
+    const questions = karaoke.questions
     questions[0].text = '«Минулого Різдва я дав тобі своє серце». Назвіть пісню англійською.'
     questions[1].text = 'Моє власне запитання'
     questions[2].text =
       '«О, погода назовні є жахливою, але вогонь такий чудовий». Яка англійська назва пісні?'
     questions[2].answer = 'Моя відповідь'
-    const food = draft.quiz.rounds[0][5].questions
+    questions[4].text = [
+      'Назвіть пісню англійською.',
+      '',
+      'О, як вони гупають,',
+      'Підіймаючи звук',
+      'Над пагорбом і долиною,',
+      'Розповідаючи свою казку.',
+      'Весело вони дзвонять,',
+      'Поки люди співають',
+      'Пісні доброго настрою.',
+      'Різдво тут.',
+    ].join('\n')
+    const films = draft.quiz.rounds[0][4]
+    films.description =
+      'Сюжет різдвяного фільму подано як опис товару на AliExpress. Вгадайте назву фільму.'
+    films.questions[0].text =
+      'Вгадайте фільм за описом товару. «Дитина турист самостійний, версія 2.0. Доставка в Нью-Йорк замість Флориди. Картка тата в комплекті. Покупець отримав готель, батьки отримали рахунок».'
+    films.questions[0].answer =
+      '«Сам удома 2. Загублений у Нью-Йорку» (Home Alone 2). Потрібна саме друга частина.'
+    films.questions[1].text = 'Мій власний опис товару'
+    const meals = draft.quiz.rounds[0][5]
+    meals.name = 'Свята на смак'
+    meals.description =
+      'Я розповім маловідомий факт про святкову страву або продукт. Вгадайте, про що йдеться.'
+    const food = meals.questions
     food[0].text =
       'Пшениця, мак, мед і горіхи зустрілися в одній мисці на Святвечір. Як називається ця страва?'
     food[0].answer = 'Кутя.'
@@ -399,23 +855,70 @@ test('Christmas revisions upgrade stock clues while preserving host edits in sav
     food[3].text = 'Яка висока куполоподібна різдвяна випічка з родзинками й цукатами родом із Мілана?'
     food[3].answer = 'Панетоне. Зарахуйте також «панеттоне».'
     food[3].image = '/pictures/flag.svg'
+    food[4].text =
+      'У Лондоні 1871 року виготовили срібний ріжок із губкою, яку нюхали, коли ставало зле. У каталозі Метрополітен-музею цей аксесуар має ту саму назву, що й французька заправка. Назвіть однойменний салат і рідину, якою просочували губку.'
+    food[4].answer =
+      'Вінегрет і оцет. Губку просочували ароматизованим оцтом. Усередині ріжок золотили, щоб кислота не пошкодила срібло. Потрібні обидві відповіді.'
     draft.quiz.rounds[0].reverse()
     localStorage.christmasDraft = JSON.stringify(draft)
   })
   await page.reload()
+  await btn(page, 'Раунд 2').click()
+  await expect(page.locator('.categories button strong').first()).toHaveText('Кіногерої в емодзі')
   await page.locator('.categories button').first().click()
+  await page.getByPlaceholder('Текст запитання').fill('Моя новорічна загадка')
+  await btn(page, 'Зберегти').click()
+  await page.reload()
+  await btn(page, 'Раунд 2').click()
+  await page.locator('.categories button').first().click()
+  await expect(page.getByPlaceholder('Текст запитання')).toHaveValue('Моя новорічна загадка')
+  await btn(page, 'Зберегти').click()
+  await btn(page, 'Раунд 1').click()
+  await page.getByText('Нащо мені ця інформація?', { exact: true }).click()
+  await expect(page.getByLabel('Опис для ведучого')).toHaveValue(/Санту та його оленів/)
+  await expect(page.getByPlaceholder('Текст запитання')).toHaveValue(/разом із печивом/)
+  await expect(page.getByPlaceholder('Відповідь для ведучого')).toHaveValue('Молоко.')
+  await btn(page, '400').click()
+  await expect(page.getByPlaceholder('Відповідь для ведучого')).toHaveValue('Мій варіант')
+  await btn(page, 'Зберегти').click()
+  await page.getByText('Хо-хо-холівуд', { exact: true }).click()
+  await expect(page.getByLabel('Опис для ведучого')).toHaveValue(/деталі різдвяних фільмів/)
+  await expect(page.getByPlaceholder('Текст запитання')).toHaveValue(/хотів купити/)
+  await expect(page.getByPlaceholder('Відповідь для ведучого')).toHaveValue('Зубну щітку.')
+  await btn(page, '400').click()
+  await expect(page.getByPlaceholder('Текст запитання')).toHaveValue('Власне запитання про кіно')
+  await btn(page, 'Зберегти').click()
+  await page.getByText('Новорічний треш', { exact: true }).click()
+  await expect(page.getByLabel('Опис для ведучого')).toHaveValue(/новорічні подарунки/)
+  await expect(page.getByPlaceholder('Текст запитання')).toHaveValue(/вимкнули світло/)
+  await btn(page, '400').click()
+  await expect(page.getByPlaceholder('Текст запитання')).toHaveValue('Моя версія запитання')
+  await btn(page, 'Зберегти').click()
+  await page.getByText('Що в роті - те і свято', { exact: true }).click()
+  await expect(page.getByLabel('Опис для ведучого')).toHaveValue(/вгадайте страву або продукт/)
   const prompt = page.getByPlaceholder('Текст запитання')
   await expect(prompt).toHaveValue(/Волині/)
   await btn(page, '400').click()
   await expect(prompt).toHaveValue(/На Новий рік в Іспанії/)
   await expect(page.getByPlaceholder('Відповідь для ведучого')).toHaveValue('Моя власна відповідь')
   await btn(page, '600').click()
-  await expect(prompt).toHaveValue(/Ванкувера/)
-  await expect(page.getByPlaceholder('Відповідь для ведучого')).toHaveValue(/^Мандарин/)
+  await expect(prompt).toHaveValue(/свині в ковдрах/)
+  await expect(page.getByPlaceholder('Відповідь для ведучого')).toHaveValue('У бекон.')
   await btn(page, '800').click()
   await expect(prompt).toHaveValue(/куполо/)
+  await btn(page, '1000').click()
+  await expect(prompt).toHaveValue(/Вінниччини/)
+  await expect(page.getByPlaceholder('Відповідь для ведучого')).toHaveValue('Холодець.')
   await btn(page, 'Зберегти').click()
-  await page.locator('.categories button').nth(2).click()
+  await page.getByText('Кіно з AliExpress', { exact: true }).click()
+  await expect(page.getByLabel('Опис для ведучого')).toHaveValue(/на AliExpress продають фільми/)
+  await expect(prompt).toHaveValue(/дівчина Белла/)
+  await expect(page.getByPlaceholder('Відповідь для ведучого')).toHaveValue(/Сутінки/)
+  await btn(page, '400').click()
+  await expect(prompt).toHaveValue('Мій власний опис товару')
+  await btn(page, 'Зберегти').click()
+  await page.getByText('Караоке для тих, хто не знає англійської', { exact: true }).click()
+  await expect(page.getByLabel('Опис для ведучого')).toHaveValue(/Google Перекладачі/)
   await expect(prompt).toHaveValue(/Одного разу вкушений/)
   await capture(page, 'song-editor')
   await btn(page, '400').click()
@@ -423,6 +926,232 @@ test('Christmas revisions upgrade stock clues while preserving host edits in sav
   await btn(page, '600').click()
   await expect(prompt).toHaveValue(/погода назовні/)
   await expect(page.getByPlaceholder('Відповідь для ведучого')).toHaveValue('Моя відповідь')
+  await btn(page, '1000').click()
+  await expect(prompt).toHaveValue(/Слухайте, як дзвони — ніжні срібні дзвони/)
+})
+
+test('Saved Threads and poster clues change prices once, including edited text', async ({ page }) => {
+  await page.goto('/#christmas')
+  await btn(page, 'Раунд 2').click()
+  await page.evaluate(() => {
+    const draft = JSON.parse(localStorage.christmasDraft)
+    draft.version = 2
+    const round = draft.quiz.rounds[1]
+    for (const [category, a, b] of [
+      [4, 0, 2],
+      [5, 2, 4],
+    ]) {
+      const questions = round[category].questions
+      const first = questions[a]
+      const second = questions[b]
+      questions[a] = { ...second, value: first.value }
+      questions[b] = { ...first, value: second.value }
+    }
+    round[5].questions[4].text = 'Мій постер'
+    localStorage.christmasDraft = JSON.stringify(draft)
+  })
+  for (let i = 0; i < 2; i++) {
+    await page.reload()
+    await btn(page, 'Раунд 2').click()
+    await page.getByText('Тредс, неси мене').click()
+    const image = page.locator('.media img')
+    await expect(image).toHaveAttribute('src', '/pictures/thread-c.png')
+    await btn(page, '900').click()
+    await expect(image).toHaveAttribute('src', '/pictures/thread-a.png')
+    await btn(page, 'Закрити').click()
+    await page.getByText('Пісня за постером').click()
+    await btn(page, '900').click()
+    await expect(image).toHaveAttribute('src', '/pictures/lyrics-e.jpg')
+    await expect(page.getByPlaceholder('Текст запитання')).toHaveValue('Мій постер')
+    await btn(page, '1500').click()
+    await expect(image).toHaveAttribute('src', '/pictures/lyrics-c.jpg')
+    await btn(page, 'Закрити').click()
+  }
+})
+
+test('Saved New Year boards get revised clues and pictures without losing edits', async ({ page }) => {
+  await page.goto('/#christmas')
+  await btn(page, 'Раунд 2').click()
+  await page.evaluate(() => {
+    const draft = JSON.parse(localStorage.christmasDraft)
+    const round = draft.quiz.rounds[1]
+    draft.version = 1
+    round.push({
+      name: 'Бренди у Threads',
+      description:
+        'Я прочитаю допис із Threads і чотири варіанти відповіді. Вгадайте, який коментар справді залишив бренд. Назвіть літеру або саму репліку.',
+      questions: [
+        {
+          value: 300,
+          text: 'У Threads з’явився допис «Борітеся — поборете».\n\nЩо саме відповіла компанія «Укрзалізниця»?\n\nА. Купуйте — доїдете.\nБ. Їдьте — приїдете.\nВ. Бронюйте — не запізнюйтесь.\nГ. Чекайте — дочекаєтесь.',
+          answer: 'Б. Їдьте — приїдете.',
+        },
+      ],
+    })
+    round[4].name = 'Де так святкують?'
+    round[4].questions[0] = {
+      value: 300,
+      text: 'У новорічному дрескоді — біле. Опівночі на пляжі Копакабана ми зайшли в океан і перестрибнули сім хвиль. У якій країні я зустрів Новий рік із мокрими штаньми?',
+      answer: 'Бразилія. Копакабана — пляж у Ріо-де-Жанейро. На щастя перестрибують сім хвиль.',
+    }
+    round[4].questions[1].text = 'Власний допис'
+    const heroes = round[0]
+    heroes.description =
+      'Кожна послідовність емодзі описує героя різдвяного фільму. Назвіть і героя, і фільм.'
+    heroes.questions[1] = {
+      value: 600,
+      text: 'Назвіть персонажа й фільм.\n\n💚 🏔️ 🐕 🛷 🎄 🏘️',
+      answer: 'Ґрінч із «Як Ґрінч украв Різдво». Зарахуйте й мультфільм «Ґрінч». Пес Макс тягне сани.',
+    }
+    heroes.questions[2].text = 'Мій власний ребус'
+    heroes.questions[4] = {
+      value: 1500,
+      text: 'Назвіть персонажа й фільм.\n\n💰 🕯️ ⛓️ 🕰️ 👻👻👻',
+      answer:
+        'Ебенезер Скрудж із «Різдвяної історії» Дікенса. Спершу приходить Марлі в ланцюгах, за ним — три духи Різдва. Прийміть «Скрудж» і назву будь-якої екранізації цієї історії.',
+    }
+    const speeches = round[1]
+    speeches.description =
+      'Ви побачите кадр із новорічного звернення президента України. Я зачитаю уривок, а ви скажіть, який рік настав опівночі.'
+    speeches.questions[1] = {
+      value: 600,
+      text: 'Який рік зустрічали опівночі?\n\n«Днями разом із благою вістю про народження Спасителя Україна отримає довгоочікуваний Томос – грамоту від Вселенського Патріархату.»',
+      answer:
+        '2019 рік. Петро Порошенко, 31 грудня 2018 року. Об’єднавчий собор відбувся в грудні, а вручення Томосу ще попереду.',
+      image: '/pictures/flag.svg',
+    }
+    speeches.questions[4] = {
+      value: 1500,
+      text: 'Який рік зустрічали опівночі?\n\n«Україна була єдиною у радості, коли здобула перемогу у праві прийняти Євро-2012.»',
+      answer:
+        '2008 рік. Віктор Ющенко, 31 грудня 2007 року. У 2007 році Україна та Польща здобули право провести чемпіонат. У цитаті звучить рік турніру.',
+      image: '/pictures/greeting-e.jpg',
+    }
+    round[2].name = 'Настілки на одну зірку'
+    delete round[2].description
+    round[3].name = 'Колядки в робочому чаті'
+    round[3].description = 'Мій вступ для ведучого'
+    round[3].questions[1] = {
+      value: 600,
+      text: 'Відділ закупівель просить уточнити заявку на банкет. Чому замість скатертин замовили килими? І чому в списку гостей три свята й жодного прізвища? Назвіть колядку.',
+      answer:
+        '«Добрий вечір тобі, пане господарю». У гості йдуть три свята — Різдво, Василя й Водохреще.',
+    }
+    round[3].questions[3] = {
+      value: 1200,
+      text: 'Сценарій корпоративу погоджено. Вокал доручили крилатим, інструменти — працівникам тваринництва, вітальне слово — монархам. Які два відділи спільно святкують у назві колядки?',
+      answer:
+        'Небо і земля. Зарахуйте «Небо і земля нині торжествують». Ангели співають, пастирі грають, царі вітають.',
+    }
+    round[3].questions[4].text = 'Моя власна казка'
+    round[4].description = ''
+    const reviews = round[2].questions
+    reviews[0].text = 'Мій власний відгук'
+    reviews[4] = {
+      value: 1500,
+      text: '★☆☆☆☆\n\n«Мене попросили описати картинку. Усі до одного зрозуміли, що я мав на увазі. Мені дали нуль. Тепер намагаюся говорити, як мій тато після третього тосту. Кролик нарешті зрушив.»',
+      answer:
+        '«Діксіт» (Dixit). Оповідач не отримує балів, якщо його картку знайшли всі або ніхто. Рахунок ведуть фігурками кроликів.',
+    }
+    reviews[1] = {
+      value: 600,
+      text: '★☆☆☆☆\n\n«За столом шестеро дорослих людей. Я вперше за вечір вчасно замовк. За це мені видали ще дві карти. А кажуть, мовчання — золото.»',
+      answer:
+        'UNO («Уно»). Коли залишається одна карта, треба вигукнути «Уно!». Якщо суперники вчасно помітили мовчання, доведеться взяти дві карти.',
+    }
+    reviews[2] = {
+      value: 900,
+      text: '★☆☆☆☆\n\n«Будували всією родиною. Кожен крав матеріали з нижніх поверхів і добудовував собі пентхаус. Коли приїхала експертиза, винним чомусь визнали останнього.»',
+      answer:
+        '«Дженга» (Jenga, «Вежа»). Брусок витягають знизу й кладуть нагору. Програє той, у чий хід вежа падає.',
+    }
+    round[5] = {
+      name: 'Задачки Таємного Санти',
+      questions: [
+        {
+          value: 300,
+          text: 'Санта купив навушники й чохол за 1 100 грн. Навушники на 1 000 грн дорожчі за чохол. Скільки коштує чохол? Бухгалтер уже відхилив один дуже популярний варіант.',
+          answer: '50 грн. Навушники коштують 1 050 грн. Разом 1 100 грн, різниця — 1 000 грн.',
+        },
+        { value: 600, text: 'Моє запитання', answer: 'Моя відповідь', image: '/pictures/flag.svg' },
+      ],
+    }
+    round.reverse()
+    localStorage.christmasDraft = JSON.stringify(draft)
+  })
+  await page.reload()
+  await btn(page, 'Раунд 2').click()
+  await expect(page.locator('.categories button strong').first()).toHaveText('Пісня за постером')
+  await page.locator('.categories button').first().click()
+  await expect(page.locator('.media .lyrics-art img')).toHaveAttribute('src', '/pictures/lyrics-a.jpg')
+  await expect(page.getByLabel('Опис для ведучого')).toHaveValue(/образи з тексту/)
+  await expect(page.getByPlaceholder('Відповідь для ведучого')).toHaveValue(/Гуси/)
+  await btn(page, '600').click()
+  await expect(page.getByPlaceholder('Текст запитання')).toHaveValue('Моє запитання')
+  await expect(page.locator('.media img')).toHaveAttribute('src', '/pictures/flag.svg')
+  await expect(page.locator('.media .title-cover')).toHaveCount(0)
+  await btn(page, 'Зберегти').click()
+  await page.getByText('З яким роком вітали?').click()
+  await expect(page.getByLabel('Опис для ведучого')).toHaveValue(/та підказку/)
+  await btn(page, '600').click()
+  await expect(page.locator('.media img')).toHaveAttribute('src', '/pictures/flag.svg')
+  await expect(page.getByPlaceholder('Відповідь для ведучого')).toHaveValue(/^2019 рік/)
+  await btn(page, '1500').click()
+  await expect(page.locator('.media img')).toHaveAttribute('src', '/pictures/greeting-h.jpg')
+  await expect(page.getByPlaceholder('Відповідь для ведучого')).toHaveValue(/^1992 рік/)
+  await btn(page, 'Зберегти').click()
+  await page.getByText('Казки в робочому чаті').click()
+  await expect(page.getByLabel('Опис для ведучого')).toHaveValue('Мій вступ для ведучого')
+  await btn(page, '600').click()
+  await expect(page.getByPlaceholder('Текст запитання')).toHaveValue(/^Акт про нещасний випадок/)
+  await expect(page.getByPlaceholder('Відповідь для ведучого')).toHaveValue('Рукавичка')
+  await btn(page, '1200').click()
+  await expect(page.getByPlaceholder('Відповідь для ведучого')).toHaveValue('Ріпка')
+  await btn(page, '1500').click()
+  await expect(page.getByPlaceholder('Текст запитання')).toHaveValue('Моя власна казка')
+  await btn(page, 'Зберегти').click()
+  await expect(page.locator('.categories small')).toHaveCount(6)
+  await expect(page.getByText('Бренди у Threads')).toHaveCount(0)
+  await page.getByText('Тредс, неси мене').click()
+  await expect(page.locator('.media img')).toHaveAttribute('src', '/pictures/thread-c.png')
+  await expect(page.getByPlaceholder('Відповідь для ведучого')).toHaveValue(
+    'А. Запросити на боулінг або на ковзанку.',
+  )
+  await btn(page, '900').click()
+  await expect(page.locator('.media .thread-mask')).toBeVisible()
+  await expect(page.getByPlaceholder('Відповідь для ведучого')).toHaveValue('Б. Їдьте — приїдете.')
+  await btn(page, '600').click()
+  await expect(page.getByPlaceholder('Текст запитання')).toHaveValue('Власний допис')
+  await expect(page.getByLabel('Опис для ведучого')).toHaveValue('')
+  await btn(page, 'Зберегти').click()
+  await page.getByText('Настолки на 1 зірку').click()
+  await expect(page.getByLabel('Опис для ведучого')).toHaveValue(/відгук на одну зірку/)
+  const key = page.getByPlaceholder('Відповідь для ведучого')
+  await expect(page.getByPlaceholder('Текст запитання')).toHaveValue('Мій власний відгук')
+  await btn(page, '600').click()
+  await expect(key).toHaveValue('Catan')
+  await btn(page, '900').click()
+  await expect(key).toHaveValue('EXIT. Зникнення Холмса')
+  await btn(page, '1500').click()
+  await expect(key).toHaveValue('Манчкін')
+  await btn(page, 'Зберегти').click()
+  await page.getByText('Кіногерої в емодзі').click()
+  await expect(page.getByLabel('Опис для ведучого')).toHaveValue(/шість емодзі/)
+  await btn(page, '600').click()
+  await expect(key).toHaveValue(/^Барбі/)
+  await btn(page, '900').click()
+  await expect(page.getByPlaceholder('Текст запитання')).toHaveValue('Мій власний ребус')
+  await btn(page, '1500').click()
+  await expect(key).toHaveValue(/^Віллі Вонка/)
+  await btn(page, 'Зберегти').click()
+  await page.getByText('Тредс, неси мене').click()
+  await expect(key).toHaveValue('А. Запросити на боулінг або на ковзанку.')
+  page.once('dialog', (dialog) => dialog.accept())
+  await btn(page, 'Видалити категорію').click()
+  await page.reload()
+  await btn(page, 'Раунд 2').click()
+  await expect(page.locator('.categories small')).toHaveCount(5)
+  await expect(page.getByText('Тредс, неси мене')).toHaveCount(0)
 })
 
 function tone(hz: number, seconds: number) {
@@ -445,7 +1174,7 @@ function tone(hz: number, seconds: number) {
   return { name: 'test-' + hz + '.wav', mimeType: 'audio/wav', buffer: wav }
 }
 
-test('Music uses four files, host-only playback, live scores, requests and freezes', async ({
+test('Music uses two hints and a reveal, host-only playback, live scores, requests and freezes', async ({
   page: host,
   browser,
   baseURL,
@@ -470,9 +1199,11 @@ test('Music uses four files, host-only playback, live scores, requests and freez
   await capture(host, 'music-editor')
   await host.getByPlaceholder('Назва, яку побачать після відповіді').fill('Музична відповідь')
   const files = host.locator('input[type=file]')
-  await files.nth(3).setInputFiles({ ...tone(900, 1), buffer: Buffer.from('broken') })
+  await expect(files).toHaveCount(3)
+  await expect(host.locator('.clip-row b')).toHaveText(['Складний', 'Легкий', 'Розкриття'])
+  await files.nth(2).setInputFiles({ ...tone(900, 1), buffer: Buffer.from('broken') })
   await expect(host.getByRole('alert')).toContainText('Не вдалося відкрити аудіо')
-  for (const [i, seconds] of [2.5, 0.5, 3, 4].entries()) {
+  for (const [i, seconds] of [2.5, 0.5, 4].entries()) {
     const saved = host.waitForResponse(
       (r) => r.url().endsWith('/api/audio') && r.request().method() === 'POST',
     )
@@ -506,6 +1237,8 @@ test('Music uses four files, host-only playback, live scores, requests and freez
   await expect(host.getByText('Гравці (2)')).toBeVisible()
   await btn(host, 'Почати гру').click()
   await expect(btn(a, 'Чекайте уривок')).toBeDisabled()
+  await expect(host.locator('.deck-buttons button')).toHaveCount(2)
+  await expect(host.locator('.deck-buttons b')).toHaveText(['2 бали', '1 бал'])
   await expect(btn(host, 'Відкрити уривок 2')).toBeDisabled()
   await expect(btn(host, 'Відкрити уривок 1')).toBeEnabled()
   await host.setViewportSize({ width: 360, height: 760 })
@@ -523,7 +1256,7 @@ test('Music uses four files, host-only playback, live scores, requests and freez
   await btn(a, 'Відповісти').tap()
   await btn(b, 'Перевірити час').tap()
   await expect(b.locator('.my-score small')).toHaveText(/^\+\d+,\d{3} с$/)
-  await expect(btn(host, 'Правильно +3')).toBeVisible()
+  await expect(btn(host, 'Правильно +2')).toBeVisible()
   await capture(host, 'music-judge')
   await capture(b, 'music-late')
   await btn(host, 'Неправильно').click()
@@ -540,12 +1273,14 @@ test('Music uses four files, host-only playback, live scores, requests and freez
   await capture(a, 'music-frozen')
   await btn(host, 'Відкрити уривок 2').click()
   await expect(btn(a, 'Відповісти')).toBeEnabled()
+  await expect(a.getByRole('button', { name: /Ще уривок/ })).toHaveCount(0)
+  await expect(a.locator('.now-playing')).toContainText('Уривок 2 · 1 бал')
   await btn(host, 'Повторити уривок 1').click()
-  await expect(a.locator('.now-playing')).toContainText('Уривок 1 · 2 бали')
+  await expect(a.locator('.now-playing')).toContainText('Уривок 1 · 1 бал')
   await btn(a, 'Відповісти').tap()
-  await btn(host, 'Правильно +2').click()
+  await btn(host, 'Правильно +1').click()
   await expect(a.getByText('Музична відповідь')).toBeVisible()
-  await expect(a.locator('.my-score b')).toHaveText('2')
+  await expect(a.locator('.my-score b')).toHaveText('1')
   await expect(btn(host, 'Зупинити звук')).toBeVisible()
   await capture(host, 'music-solved')
   await capture(a, 'music-answer')
@@ -560,17 +1295,40 @@ test('Music uses four files, host-only playback, live scores, requests and freez
   await expect(b.getByText('Jingle Bells')).toBeVisible()
   await expect(b.getByText('Пісню розкрито без балів')).toBeVisible()
   await btn(host, 'Наступна пісня').click()
-  for (const n of [1, 2, 3]) await btn(host, 'Відкрити уривок ' + n).click()
-  await expect(b.locator('.now-playing')).toContainText('Уривок 3 · 1 бал')
+  await btn(host, 'Відкрити уривок 1').click()
+  await expect(b.locator('.now-playing')).toContainText('Уривок 1 · 2 бали')
   await btn(b, 'Відповісти').tap()
-  await btn(host, 'Правильно +1').click()
+  await btn(host, 'Правильно +2').click()
   await btn(host, 'Підсумки гри').click()
   await expect(host.locator('.music-scores b')).toHaveText(['2', '1'])
-  await expect(b.locator('.my-score b')).toHaveText('1')
+  await expect(b.locator('.my-score b')).toHaveText('2')
   await btn(host, 'Зіграти ще раз').click()
   await expect(btn(host, 'Почати гру')).toBeEnabled()
   expect(audioRequests).toEqual([])
   expect(errors).toEqual([])
   await a.close()
   await b.close()
+})
+
+test('Legacy music drafts keep the hard, easy and reveal clips', async ({ page }) => {
+  await page.goto('/')
+  await page.evaluate(() => {
+    localStorage.musicDraft = JSON.stringify([
+      {
+        title: 'Пісня',
+        clips: ['hard', 'medium', 'easy', 'reveal'].map((name, i) => ({
+          name,
+          duration: i + 1,
+          hash: 'a'.repeat(64),
+        })),
+      },
+    ])
+  })
+  await btn(page, 'Вгадай пісню за 1 секунду').click()
+  await expect(page.locator('.clip-row small')).toHaveText(['1 с · hard', '3 с · easy', '4 с · reveal'])
+  await page.getByPlaceholder('Назва, яку побачать після відповіді').fill('Нова назва')
+  await page.reload()
+  await expect(page.getByPlaceholder('Назва, яку побачать після відповіді')).toHaveValue('Нова назва')
+  await expect(page.locator('.clip-row small')).toHaveText(['1 с · hard', '3 с · easy', '4 с · reveal'])
+  expect(await page.evaluate(() => JSON.parse(localStorage.musicDraft)[0].clips.length)).toBe(4)
 })

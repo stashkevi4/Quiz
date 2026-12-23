@@ -42,6 +42,7 @@ async function decode(bytes: ArrayBuffer) {
   }
 }
 
+export const hints = ['Складний', 'Легкий'] as const
 export type Clip = { hash: string; name: string; duration: number }
 export type Track = { title: string; clips: (Clip | null)[] }
 
@@ -132,7 +133,6 @@ export async function examples() {
     const clips: Clip[] = []
     for (const [start, seconds] of [
       [12, 1],
-      [23, 2],
       [0, 3],
     ]) {
       const hint = new AudioBuffer({ length: seconds * rate, sampleRate: rate, numberOfChannels: 1 })

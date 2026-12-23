@@ -147,6 +147,54 @@ em {
 .board-actions button {
   flex-shrink: 0;
 }
+.category-intro {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px 14px 20px;
+  border: 1px solid #fff3;
+  border-radius: 16px;
+  background: #15104cd9;
+  overflow-wrap: anywhere;
+}
+.category-intro strong {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #ffdf59;
+  font: 700 clamp(16px, 1.4vw, 22px) var(--heading);
+}
+.category-intro p {
+  margin-top: 5px;
+  font-size: clamp(16px, 1.5vw, 23px);
+  line-height: 1.35;
+  white-space: pre-line;
+}
+.category-intro button {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: #fff2;
+}
+.category-title {
+  font: inherit;
+  text-shadow: inherit;
+  letter-spacing: inherit;
+  gap: 6px;
+  width: 100%;
+  height: 100%;
+}
+.category-title svg {
+  width: 16px;
+  height: 16px;
+  opacity: 0.85;
+}
+.board h3:has([aria-expanded='true']) {
+  box-shadow: inset 0 0 0 3px #ffe36a;
+  color: #fff1ac;
+}
 .board-scroll {
   display: flex;
   flex: auto;
@@ -164,9 +212,11 @@ em {
 }
 .board > section {
   display: grid;
+  grid-row: 1 / -1;
+  grid-template-rows: subgrid;
   gap: 5px;
 }
-.board button,
+.board .tile,
 .board h3 {
   display: flex;
   align-items: center;
@@ -199,7 +249,7 @@ em {
     transform: scaleY(1);
   }
 }
-.board button {
+.board .tile {
   background: linear-gradient(160deg, #264bf7, #1820d6);
   color: #ffda50;
   font: 850 clamp(26px, min(3vw, 4.9vh), 53px)/1 var(--heading);
@@ -207,7 +257,7 @@ em {
   box-shadow: inset 0 2px #ffffff30;
   letter-spacing: -0.035em;
 }
-.board button.hidden {
+.board .tile.hidden {
   background: #281d92;
   color: #7269c6;
 }
@@ -215,7 +265,7 @@ em {
   background: #191267;
   box-shadow: none;
 }
-.board button svg {
+.board .tile svg {
   position: absolute;
   bottom: 6px;
   right: 6px;
@@ -224,7 +274,7 @@ em {
   height: 15px;
 }
 @media (hover: hover) {
-  .board button:hover:not(:disabled) {
+  .board .tile:hover:not(:disabled) {
     background: #5a43ff;
     filter: brightness(1.15);
     transform: none;
@@ -301,24 +351,304 @@ em {
   border-radius: 17px;
   box-shadow: 0 6px 0 #20095299;
 }
+.clue-poster {
+  position: relative;
+  overflow: hidden;
+  flex: none;
+  aspect-ratio: 16 / 9;
+  width: min(100%, 56svh, 720px);
+  border-radius: 17px;
+  box-shadow: 0 6px 0 #20095299;
+  user-select: none;
+}
+.prompt .lyrics-art {
+  width: min(100%, 68svh, 900px);
+}
+.media .clue-poster {
+  width: 100px;
+  border-radius: 8px;
+}
+.clue-poster img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  pointer-events: none;
+}
+.title-cover {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  color: #ffdf60;
+  background: repeating-linear-gradient(-45deg, #20175c 0 9px, #2b206f 9px 18px);
+  border-radius: 6px;
+}
+.title-cover svg {
+  position: absolute;
+  width: auto;
+  height: min(75%, 52px);
+}
+.clue:has(.clue-poster) {
+  gap: 14px;
+}
+.prompt:has(.clue-poster) h2 {
+  font-size: clamp(20px, 2.2vw, 32px);
+  text-wrap: balance;
+}
 .prompt h2 {
   font-size: clamp(27px, 3.1vw, 48px);
   text-shadow: 0 3px #241066;
   line-height: 1.2;
   white-space: pre-wrap;
 }
-.clue:has(.verse) {
+.clue:has(.verse, .caption, .rating, .quote, .choices) {
   gap: 14px;
   padding-block: 6px;
 }
-.prompt.verse {
+.prompt:is(.verse, .caption) {
   gap: 10px;
 }
-.prompt.verse p {
+.prompt p {
   font: 650 18px var(--heading);
   color: #ffea99;
 }
-.prompt.verse h2 {
+.prompt.choices p {
+  font-size: clamp(17px, 1.8vw, 27px);
+  text-wrap: balance;
+}
+.prompt.choices h2 {
+  font-size: clamp(22px, min(3vw, 4.6svh), 42px);
+  text-wrap: balance;
+}
+.choice-list {
+  display: contents;
+}
+.thread-shot {
+  --shot-height: 43svh;
+  container-type: inline-size;
+  position: relative;
+  overflow: hidden;
+  background: white;
+  border-radius: 17px;
+  box-shadow: 0 6px 0 #20095299;
+}
+.media .thread-shot {
+  --shot-height: 68px;
+  flex: none;
+  border-radius: 6px;
+  box-shadow: none;
+}
+.thread-shot img {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: none;
+  max-width: none;
+  border-radius: 0;
+  box-shadow: none;
+}
+.image-zoom {
+  position: absolute;
+  inset: 0;
+  cursor: zoom-in;
+  align-items: flex-end;
+  justify-content: flex-end;
+}
+.image-zoom svg,
+.image-large button {
+  background: #140b57cc;
+  color: white;
+  width: 30px;
+  height: 30px;
+  border-radius: 10px 0 0 0;
+  padding: 5px;
+}
+.media .image-zoom svg {
+  display: none;
+}
+.image-large {
+  container-type: inline-size;
+  max-width: 96vw;
+  max-height: 90svh;
+  padding: 0;
+  border: none;
+  border-radius: 14px;
+  cursor: zoom-out;
+}
+.image-large button {
+  position: absolute;
+  bottom: 0;
+  right: 0;
+}
+.thread-reply {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  text-align: left;
+  background: white;
+  color: #101010;
+  font:
+    500 4cqw/1.12 system-ui,
+    sans-serif;
+}
+.thread-mask {
+  position: relative;
+  aspect-ratio: 1080 / 299;
+  background: radial-gradient(circle at 6.8% 26%, #cecece 3.6cqw, transparent 3.7cqw);
+}
+.thread-mask::before,
+.thread-mask::after {
+  content: '';
+  position: absolute;
+  inset: 14% 51% 72% 13.5%;
+  background: linear-gradient(100deg, #c3c3c3, #e3e3e3);
+}
+.thread-mask::after {
+  inset: 36% 4% 47% 13.5%;
+}
+.thread-mask div {
+  position: absolute;
+  left: 13.5%;
+  bottom: 15%;
+  display: flex;
+  align-items: center;
+  gap: 1cqw;
+  color: #444;
+  font:
+    3.6cqw system-ui,
+    sans-serif;
+}
+.thread-mask svg {
+  width: 4.6cqw;
+  height: 4.6cqw;
+  stroke-width: 1.8;
+}
+.thread-mask svg + svg {
+  margin-left: 4cqw;
+}
+.choices ol {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  width: 100%;
+  padding: 0;
+  gap: 10px;
+  text-align: left;
+  font: 600 clamp(17px, 1.8vw, 25px)/1.25 var(--heading);
+}
+.choices li {
+  display: flex;
+  gap: 12px;
+  padding: 14px 18px;
+  border-radius: 14px;
+  background: #211267a8;
+}
+.choices em {
+  flex: none;
+  font-weight: 800;
+}
+.choices li.correct-choice {
+  background: #075646;
+  box-shadow: inset 0 0 0 2px #93ffd1;
+}
+.prompt.illustrated {
+  display: grid;
+  width: min(1140px, 100%);
+  grid-template-columns: 46% 1fr;
+  justify-items: center;
+  gap: clamp(18px, 2.5vw, 46px);
+}
+.illustrated .choice-list {
+  display: grid;
+  width: 100%;
+  gap: 16px;
+  text-align: left;
+}
+.illustrated .choice-list h2 {
+  font-size: clamp(22px, min(2.35vw, 4svh), 36px);
+}
+.illustrated ol {
+  margin: 0;
+  grid-template-columns: 1fr;
+  font-size: clamp(17px, 1.6vw, 26px);
+}
+.illustrated li {
+  margin: 0;
+  line-height: 1.22;
+  padding-block: clamp(10px, 1.65svh, 18px);
+}
+@media (max-width: 800px) {
+  .choices ol {
+    grid-template-columns: 1fr;
+    gap: 6px;
+    max-width: 460px;
+  }
+  .choices li {
+    padding: 10px 12px;
+    gap: 8px;
+  }
+  .game:has(.illustrated),
+  .clue:has(.illustrated),
+  .prompt.illustrated,
+  .illustrated .choice-list,
+  .clue:has(.illustrated) .stack {
+    gap: 9px;
+  }
+  .prompt.illustrated {
+    grid-template-columns: 100%;
+  }
+  .illustrated .choice-list {
+    text-align: center;
+    justify-items: center;
+  }
+  .illustrated .choice-list h2 {
+    font-size: 18px;
+  }
+  .illustrated .thread-shot {
+    --shot-height: 32svh;
+  }
+  .clue:has(.illustrated) .answer {
+    margin: 0;
+    font-size: 19px;
+  }
+  .illustrated ol {
+    font-size: 16px;
+    gap: 4px;
+  }
+  .illustrated li {
+    padding: 7px 10px;
+    border-radius: 10px;
+  }
+  .clue:has(.illustrated) .buzz {
+    min-height: 58px;
+  }
+}
+.prompt.rebus h2 {
+  font-family: 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif;
+  font-size: clamp(28px, 10.5vw, 104px);
+  font-weight: 400;
+  line-height: 1.5;
+  text-shadow: 0 6px 16px #1e085455;
+  text-wrap: balance;
+}
+.prompt.rating p {
+  font-size: 32px;
+  letter-spacing: 0.14em;
+  line-height: 1;
+}
+.prompt:is(.rating, .quote) h2 {
+  font-size: clamp(20px, min(2.5vw, 4svh), 40px);
+  text-wrap: balance;
+}
+.prompt.caption img {
+  max-height: min(26svh, 310px);
+}
+.prompt.caption .year-hint {
+  color: #9fffe1;
+  white-space: pre-wrap;
+  text-wrap: balance;
+}
+.prompt.verse h2,
+.prompt.caption h2 {
   font-size: clamp(18px, min(2vw, 2.9vh), 29px);
   font-weight: 600;
   line-height: 1.35;
@@ -326,40 +656,32 @@ em {
   text-shadow: 0 2px #141245;
   text-wrap: balance;
 }
+.game:has(.long-verse) {
+  gap: 8px;
+  padding-bottom: 10px;
+}
+.clue:has(.long-verse) {
+  gap: 9px;
+  padding-block: 0;
+}
+.prompt.long-verse {
+  gap: 6px;
+}
+.prompt.long-verse h2 {
+  font-size: clamp(17px, 2.2svh, 28px);
+  line-height: 1.25;
+}
 @media (max-width: 800px) {
-  .clue .prompt.verse p {
+  .clue .prompt:is(.verse, .caption, .rebus) p {
     font-size: 15px;
   }
-  .clue .prompt.verse h2 {
+  .clue .prompt:is(.verse, .caption) h2 {
     font-size: 17px;
     line-height: 1.32;
   }
-}
-.clock {
-  width: min(530px, 92%);
-  display: flex;
-  gap: 16px;
-  align-items: center;
-}
-.clock b {
-  display: flex;
-  gap: 7px;
-  align-items: center;
-  font: 750 22px var(--heading);
-  font-variant-numeric: tabular-nums;
-}
-.clock div {
-  flex: 1;
-  height: 14px;
-  border-radius: 14px;
-  background: #1f1059;
-  overflow: hidden;
-}
-.clock i {
-  display: block;
-  background: linear-gradient(90deg, #ff9e17, #ffe746);
-  height: 100%;
-  border-radius: inherit;
+  .clue .prompt.caption img {
+    max-height: min(20svh, 43vw);
+  }
 }
 .buzz {
   width: min(420px, 85vw);
@@ -564,10 +886,10 @@ em {
   .board > section {
     gap: 4px;
   }
-  .board button {
+  .board .tile {
     font-size: 24px;
   }
-  .board button svg {
+  .board .tile svg {
     width: 12px;
     bottom: 2px;
   }
@@ -641,7 +963,7 @@ em {
     font-size: 16px;
     padding: 3px;
   }
-  .board button {
+  .board .tile {
     min-height: 44px;
     font-size: clamp(17px, 4.55vw, 25px);
     flex: 1 0 51px;
@@ -652,7 +974,7 @@ em {
     flex-basis: 72px;
     font-size: 17px;
   }
-  .board button svg {
+  .board .tile svg {
     width: 10px;
     height: 10px;
     right: 3px;
@@ -664,9 +986,16 @@ em {
   .board-actions button.primary {
     margin-bottom: 6px;
   }
-  .clue:has(.buzz-area) .prompt {
+  .clue:has(.buzz-area) .prompt:not(.illustrated) {
     max-height: 45svh;
     overflow: auto;
+  }
+  .clue:has(.buzz-area) .prompt:is(.long-verse, .caption) {
+    max-height: 50svh;
+  }
+  .clue .prompt.verse.long-verse h2 {
+    font-size: clamp(15px, 4vw, 17px);
+    line-height: 1.3;
   }
   .clue:has(.buzz-area) .prompt img {
     flex-shrink: 0;
@@ -681,6 +1010,18 @@ em {
     width: 37px;
     padding: 0;
     gap: 0;
+  }
+}
+@media (min-width: 801px) and (max-height: 880px) {
+  .game:has(.category-intro) {
+    gap: 9px;
+    padding-bottom: 10px;
+  }
+  .category-intro {
+    padding-block: 10px;
+  }
+  .game:has(.category-intro) .tile {
+    font-size: min(3vw, 4.2vh);
   }
 }
 @media (max-height: 740px) and (min-width: 801px) {

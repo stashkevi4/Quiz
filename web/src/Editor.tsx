@@ -15,11 +15,14 @@ import {
 } from 'lucide-react'
 import { enter, post, message, type Question, type Category, type Ticket, type Quiz } from './model'
 import { sample } from './sample'
-import { christmas, updateChristmasDraft } from './christmas'
+import { christmas } from './christmas'
+import { quizDraftVersion, updateQuizDraft } from './draft'
+import { newYearStep } from './newYear'
+import { ClueImage } from './ClueImage'
 import { play } from './sound'
 
 const blankQuestion = (value?: number): Question => ({ value, text: '', answer: '' })
-const blankCategory = (): Category => ({ name: '', questions: [blankQuestion(200)] })
+const blankCategory = (step = 200): Category => ({ name: '', questions: [blankQuestion(step)] })
 const blank = (): Quiz => ({
   rounds: [[blankCategory()], [blankCategory()], [blankCategory()]],
   topic: '',
@@ -28,6 +31,7 @@ const blank = (): Quiz => ({
 // Drafts keep base values. Changing a previous round updates every later
 // preview without compounding the offset on each save.
 function offset(quiz: Quiz, round: number) {
+  if (quiz.theme === 'christmas') return 0
   return quiz.rounds
     .slice(0, round)
     .reduce((sum, cats) => sum + Math.max(...cats.flatMap((c) => c.questions.map((q) => q.value!))), 0)
@@ -36,6 +40,7 @@ function offset(quiz: Quiz, round: number) {
 function EditCategory({
   initial,
   base,
+  step,
   final,
   save,
   close,
@@ -43,6 +48,7 @@ function EditCategory({
 }: {
   initial: Category
   base: number
+  step: number
   final: boolean
   save: (c: Category) => void
   close: () => void
@@ -91,7 +97,11 @@ function EditCategory({
       setIdx(missing)
       return setError('Введіть запитання та відповідь')
     }
-    save({ ...cat, questions: [...cat.questions].sort((a, b) => a.value! - b.value!) })
+    save({
+      ...cat,
+      description: cat.description?.trim(),
+      questions: [...cat.questions].sort((a, b) => a.value! - b.value!),
+    })
   }
   return (
     <dialog className="card edit-dialog" ref={ref} onCancel={close}>
@@ -110,6 +120,18 @@ function EditCategory({
           onChange={(e) => setCat({ ...cat, name: e.target.value })}
         />
       </label>
+      {!final && (
+        <label>
+          Опис для ведучого
+          <textarea
+            value={cat.description ?? ''}
+            maxLength={320}
+            rows={3}
+            placeholder="Що зачитати під час відкриття категорії (необов’язково)"
+            onChange={(e) => setCat({ ...cat, description: e.target.value })}
+          />
+        </label>
+      )}
       {!final && (
         <div className="row tabs">
           {cat.questions.map((item, i) => (
@@ -130,7 +152,7 @@ function EditCategory({
               disabled={busy}
               aria-label="Додати запитання"
               onClick={() => {
-                const value = Math.max(...cat.questions.map((q) => q.value || 0)) + 200
+                const value = Math.max(...cat.questions.map((q) => q.value || 0)) + step
                 setCat({ ...cat, questions: [...cat.questions, blankQuestion(value)] })
                 setIdx(cat.questions.length)
               }}
@@ -197,7 +219,7 @@ function EditCategory({
       <div className="row media">
         {q.image && (
           <>
-            <img src={q.image} alt="Ілюстрація" />
+            <ClueImage src={q.image} />
             <button
               className="danger"
               disabled={busy}
@@ -251,9 +273,10 @@ export default function Editor({ holiday }: { holiday: boolean }) {
   const draftKey = holiday ? 'christmasDraft' : 'quizDraft'
   const template = holiday ? christmas : sample
   const [{ quiz, count }, setDraft] = useState<{ quiz: Quiz; count: number }>(() => {
-    if (!localStorage[draftKey]) return { quiz: template, count: 1 }
-    const draft = JSON.parse(localStorage[draftKey])
-    if (holiday) updateChristmasDraft(draft.quiz)
+    if (!localStorage[draftKey]) return { quiz: template, count: holiday ? template.rounds.length : 1 }
+    const draft: { quiz: Quiz; count: number; version?: number } = JSON.parse(localStorage[draftKey])
+    updateQuizDraft(draft.quiz, template, draft.version)
+    if (holiday) draft.count = draft.quiz.rounds.length
     return draft
   })
   const [round, setRound] = useState(0)
@@ -262,8 +285,9 @@ export default function Editor({ holiday }: { holiday: boolean }) {
   const [error, setError] = useState('')
   const cats = quiz.rounds[round]
   const base = offset(quiz, round)
+  const step = holiday && round === 1 ? newYearStep : 200
   useEffect(() => {
-    localStorage[draftKey] = JSON.stringify({ quiz, count })
+    localStorage[draftKey] = JSON.stringify({ quiz, count, version: quizDraftVersion })
     setError('')
   }, [quiz, count, draftKey])
   function reset(q: Quiz) {
@@ -314,8 +338,8 @@ export default function Editor({ holiday }: { holiday: boolean }) {
         <div className="holiday-banner">
           <TreePine />
           <span>
-            <strong>Один раунд і фінал</strong>
-            <small>Три сюрпризи заховано серед запитань. Зміни зберігаються окремо.</small>
+            <strong>Два раунди й фінал</strong>
+            <small>На двох полях заховано три сюрпризи. Зміни зберігаються окремо.</small>
           </span>
         </div>
       ) : (
@@ -323,7 +347,7 @@ export default function Editor({ holiday }: { holiday: boolean }) {
           <TreePine />
           <span>
             <strong>Різдвяна гра</strong>
-            <small>Готове святкове поле та фінал про Гаррі Поттера</small>
+            <small>Два святкові поля й фінал про історію реклами</small>
           </span>
           <ChevronRight />
         </button>
@@ -357,9 +381,11 @@ export default function Editor({ holiday }: { holiday: boolean }) {
       </div>
       {count > 1 && (
         <p className="muted">
-          {round === 0
-            ? 'Кожне наступне поле стартує вище максимуму попереднього.'
-            : 'До вартості кожного запитання додано максимум попереднього поля — $' + base + '.'}
+          {holiday
+            ? 'У другому раунді стандартна вартість запитань у 1,5 раза вища — від $300 до $1 500.'
+            : round === 0
+              ? 'Кожне наступне поле стартує вище максимуму попереднього.'
+              : 'До вартості кожного запитання додано максимум попереднього поля — $' + base + '.'}
         </p>
       )}
       <div className="categories">
@@ -397,8 +423,11 @@ export default function Editor({ holiday }: { holiday: boolean }) {
       {edit !== null && (
         <EditCategory
           base={edit === -1 ? 0 : base}
+          step={step}
           initial={
-            edit === -1 ? { name: quiz.topic, questions: [quiz.final] } : cats[edit] || blankCategory()
+            edit === -1
+              ? { name: quiz.topic, questions: [quiz.final] }
+              : cats[edit] || blankCategory(step)
           }
           final={edit === -1}
           close={() => setEdit(null)}

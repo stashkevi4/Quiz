@@ -19,7 +19,6 @@ type room struct {
 	code    string
 	game    Game
 	clients map[*client]bool
-	timer   *time.Timer
 }
 type client struct {
 	conn *websocket.Conn
@@ -82,51 +81,25 @@ func (rm *room) commit(next Game) error {
 		return err
 	}
 	rm.game = next
-	rm.schedule()
 	rm.broadcast()
 	return nil
-}
-func (rm *room) schedule() {
-	if rm.timer != nil {
-		rm.timer.Stop()
-		rm.timer = nil
-	}
-	if rm.game.Phase == buzzing {
-		delay := time.Until(time.UnixMilli(rm.game.Deadline))
-		rm.timer = time.AfterFunc(max(delay, time.Millisecond), rm.timeout)
-	}
-}
-func (rm *room) timeout() {
-	rm.mu.Lock()
-	defer rm.mu.Unlock()
-	next := rm.game
-	if !next.expire(time.Now()) {
-		rm.schedule()
-		return
-	}
-	if err := rm.commit(next); err != nil {
-		log.Print(err)
-		rm.timer = time.AfterFunc(time.Second, rm.timeout)
-	}
 }
 func (rm *room) handle(c *client, a Action, received time.Time) {
 	rm.mu.Lock()
 	defer rm.mu.Unlock()
 	g := rm.game
-	if !g.expire(received) {
-		g.Players = slices.Clone(g.Players)
-		g.Buzzes = slices.Clone(g.Buzzes)
-		g.Attempted = slices.Clone(g.Attempted)
-		if a.Type == "pick" {
-			g.Used = slices.Clone(g.Used)
-			for i := range g.Used {
-				g.Used[i] = slices.Clone(g.Used[i])
-			}
+	g.Players = slices.Clone(g.Players)
+	g.Buzzes = slices.Clone(g.Buzzes)
+	g.Attempted = slices.Clone(g.Attempted)
+	if a.Type == "pick" {
+		g.Used = slices.Clone(g.Used)
+		for i := range g.Used {
+			g.Used[i] = slices.Clone(g.Used[i])
 		}
-		if err := g.act(c.id, a, received); err != nil {
-			c.send(map[string]string{"error": err.Error()})
-			return
-		}
+	}
+	if err := g.act(c.id, a, received); err != nil {
+		c.send(map[string]string{"error": err.Error()})
+		return
 	}
 	if err := rm.commit(g); err != nil {
 		log.Print(err)
@@ -150,9 +123,6 @@ func (rm *room) attach(c *client, token string) bool {
 		return false
 	}
 	rm.clients[c] = true
-	if rm.timer == nil {
-		rm.schedule()
-	}
 	rm.broadcast()
 	return true
 }

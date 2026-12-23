@@ -23,7 +23,6 @@ const (
 	writing   = "writing"
 	grading   = "grading"
 	finished  = "finished"
-	window    = 30 * time.Second
 )
 
 type Question struct {
@@ -33,8 +32,9 @@ type Question struct {
 	Image  string `json:"image,omitempty"`
 }
 type Category struct {
-	Name      string     `json:"name"`
-	Questions []Question `json:"questions"`
+	Name        string     `json:"name"`
+	Description string     `json:"description,omitempty"`
+	Questions   []Question `json:"questions"`
 }
 type Quiz struct {
 	Mode   string       `json:"mode,omitempty"`
@@ -45,7 +45,7 @@ type Quiz struct {
 	Final  Question     `json:"final"`
 }
 
-var imagePath = regexp.MustCompile(`^(/api/images/[0-9a-f]{64}|/pictures/[a-z-]+\.svg)$`)
+var imagePath = regexp.MustCompile(`^(/api/images/[0-9a-f]{64}|/pictures/[a-z-]+\.(svg|jpg|png))$`)
 
 func validText(s string, max int) bool {
 	return strings.TrimSpace(s) != "" && utf8.RuneCountInString(s) <= max
@@ -74,6 +74,9 @@ func (q Quiz) validate() error {
 				return errors.New("Укажіть різні назви категорій у раунді")
 			}
 			names[name] = true
+			if utf8.RuneCountInString(cat.Description) > 320 {
+				return errors.New("Скоротіть опис категорії до 320 символів")
+			}
 			if len(cat.Questions) < 1 || len(cat.Questions) > 8 {
 				return errors.New("У категорії має бути від 1 до 8 запитань")
 			}
@@ -163,7 +166,6 @@ type Game struct {
 	Category  int
 	Index     int
 	Attempted []string
-	Deadline  int64
 	First     int64
 	Buzzes    []Buzz
 	Outcome   string
@@ -202,6 +204,11 @@ func (g *Game) startRound() {
 	g.Revealed = 0
 	g.Used = nil
 	g.Base = g.Maximum
+	// Holiday boards store the printed prices directly, including round two's 1.5× scale.
+	if g.Quiz.Theme == "christmas" {
+		g.Base = 0
+	}
+	g.Maximum = 0
 	g.Stake = 0
 	for _, cat := range g.Quiz.Rounds[g.Round] {
 		g.Used = append(g.Used, make([]bool, len(cat.Questions)))
@@ -227,28 +234,14 @@ func (g *Game) question() Question {
 	}
 	return q
 }
-func (g *Game) open(now time.Time) {
+func (g *Game) openBuzzer() {
 	g.Buzzes = nil
 	g.First = 0
-	g.Deadline = now.Add(window).UnixMilli()
 	g.advance(buzzing)
 }
 func (g *Game) resolve(outcome string) {
 	g.Outcome = outcome
 	g.advance(solution)
-}
-
-func (g *Game) expire(now time.Time) bool {
-	if g.Phase != buzzing || now.UnixMilli() < g.Deadline {
-		return false
-	}
-	if g.Stake > 0 {
-		// Timer callbacks hold a shallow Game copy until the SQLite write succeeds.
-		g.Players = slices.Clone(g.Players)
-		g.player(g.Chooser).Score -= g.Stake
-	}
-	g.resolve("timeout")
-	return true
 }
 
 type Action struct {
@@ -266,7 +259,7 @@ type Action struct {
 var invalid = errors.New("Ця дія зараз недоступна")
 
 // The first buzz moves into judging without changing the turn. Other presses
-// from the same window can still be timed, but cannot replace the winner.
+// on this attempt can still be timed, but cannot replace the winner.
 func (g *Game) act(id string, a Action, now time.Time) error {
 	if a.Turn != g.Turn {
 		return invalid
@@ -289,7 +282,7 @@ func (g *Game) act(id string, a Action, now time.Time) error {
 			g.Stake = a.Bet
 			g.advance(reading)
 		case a.Type == "buzz" && (g.Phase == buzzing || g.Phase == judging):
-			if (g.Stake > 0 && id != g.Chooser) || now.UnixMilli() >= g.Deadline || slices.Contains(g.Attempted, id) {
+			if (g.Stake > 0 && id != g.Chooser) || slices.Contains(g.Attempted, id) {
 				return invalid
 			}
 			for _, b := range g.Buzzes {
@@ -331,17 +324,20 @@ func (g *Game) act(id string, a Action, now time.Time) error {
 		g.Chooser = a.Player
 		g.Surprises = g.Quiz.surprises()
 		g.startRound()
-	case a.Type == "reveal" && g.Phase == revealing:
+	case a.Type == "reveal" && g.Phase == revealing && g.Revealed < len(g.Used):
 		g.Revealed++
-		if g.Revealed == len(g.Used) {
+		// Give the host time to read the last introduction before enabling picks.
+		if g.Revealed == len(g.Used) && strings.TrimSpace(g.Quiz.Rounds[g.Round][g.Revealed-1].Description) == "" {
 			g.advance(board)
 		} else {
 			g.Turn++
 		}
+	case a.Type == "beginBoard" && g.Phase == revealing && g.Revealed == len(g.Used):
+		g.advance(board)
 	case a.Type == "pick" && g.Phase == board:
 		return g.pick(a)
-	case a.Type == "timer" && g.Phase == reading:
-		g.open(now)
+	case a.Type == "open" && g.Phase == reading:
+		g.openBuzzer()
 	case a.Type == "judge" && g.Phase == judging:
 		p := g.player(g.Buzzes[0].ID)
 		g.Attempted = append(g.Attempted, p.ID)
@@ -355,14 +351,16 @@ func (g *Game) act(id string, a Action, now time.Time) error {
 			if g.Stake > 0 || len(g.Attempted) == len(g.Players) {
 				g.resolve("missed")
 			} else {
-				g.open(now)
+				g.openBuzzer()
 			}
 		}
 	case a.Type == "skip" && g.Phase == pricing:
 		// An absent chooser must not block the game or expose the hidden clue.
 		g.advance(board)
-	case a.Type == "skip" && (g.Phase == reading || g.Phase == buzzing):
+	case a.Type == "skip" && g.Phase == reading:
 		g.resolve("skipped")
+	case a.Type == "skip" && g.Phase == buzzing:
+		g.resolve("unanswered")
 	case a.Type == "back" && g.Phase == solution:
 		g.advance(board)
 	case a.Type == "next" && (g.Phase == board || (g.Phase == solution && g.complete())):
@@ -444,7 +442,6 @@ func (g *Game) pick(a Action) error {
 	g.Attempted = nil
 	g.Buzzes = nil
 	g.Outcome = ""
-	g.Deadline = 0
 	g.Stake = 0
 	if slices.Contains(g.Surprises, spot{g.Round, c, i}) {
 		g.advance(pricing)

@@ -114,6 +114,9 @@ func (s *Server) load(code string) (*room, error) {
 	if err := json.Unmarshal(data, &rm.game); err != nil {
 		return nil, err
 	}
+	if rm.game.Quiz.Mode == "music" {
+		rm.game.upgradePlaylist()
+	}
 	s.rooms[code] = rm
 	return rm, nil
 }

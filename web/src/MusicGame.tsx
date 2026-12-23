@@ -19,12 +19,11 @@ import {
   Zap,
 } from 'lucide-react'
 import { nameOf, message, type RoomProps, type State } from './model'
-import { enableAudio, loadAudio, playAudio, stopAudio } from './musicAudio'
+import { enableAudio, hints, loadAudio, playAudio, stopAudio } from './musicAudio'
 import './music.css'
 
 const points = (value: number) => value + (value === 1 ? ' бал' : ' бали')
 const time = (ms: number) => (ms / 1000).toFixed(3).replace('.', ',') + ' с'
-const hints = ['Складний', 'Середній', 'Очевидний']
 
 // Remount for every new song, not for guesses. A snapshot received on
 // reconnect must never start playback again on its own.
@@ -109,7 +108,7 @@ function HostDeck({ s, send }: RoomProps) {
           {show && <strong>{music.title}</strong>}
         </div>
       )}
-      {!buffers && !error && <p role="status">Завантажуємо чотири уривки…</p>}
+      {!buffers && !error && <p role="status">Завантажуємо уривки…</p>}
       {error && (
         <div className="error" role="alert">
           {error}{' '}
@@ -138,7 +137,7 @@ function HostDeck({ s, send }: RoomProps) {
                 {locked ? <LockKeyhole /> : replay ? <RotateCcw /> : <Play fill="currentColor" />}
                 {label}
               </span>
-              <b>{replay ? 'Повторити' : points(3 - i)}</b>
+              <b>{replay ? 'Повторити' : points(hints.length - i)}</b>
             </button>
           )
         })}
@@ -148,7 +147,7 @@ function HostDeck({ s, send }: RoomProps) {
           {playing > 0 ? (
             stopButton
           ) : (
-            <button className="glass" disabled={!buffers} onClick={() => play(4)}>
+            <button className="glass" disabled={!buffers} onClick={() => play(hints.length + 1)}>
               <RotateCcw />
               Повторити відповідь
             </button>
@@ -175,7 +174,7 @@ function HostDeck({ s, send }: RoomProps) {
               </button>
             </div>
           )}
-          {music.part > 0 && music.part < 3 && (
+          {music.part > 0 && music.part < hints.length && (
             <p className="requests">
               <FastForward />
               Просять ще уривок · {voters.length} / {s.players.length}
@@ -233,9 +232,12 @@ function PlayerDeck({ s, send }: RoomProps) {
         )}
       </button>
       {frozen && (
-        <p>Ви зможете відповісти знову {m.part < 3 ? 'після нової підказки' : 'на наступну пісню'}.</p>
+        <p>
+          Ви зможете відповісти знову{' '}
+          {m.part < hints.length ? 'після легкої підказки' : 'на наступну пісню'}.
+        </p>
       )}
-      {m.part > 0 && m.part < 3 && (
+      {m.part > 0 && m.part < hints.length && (
         <button className="glass" aria-pressed={!!requested} onClick={() => send('more')}>
           {requested ? <Check /> : <FastForward />}
           {requested ? 'Запит надіслано' : 'Ще уривок'} · {m.requests?.length || 0}/{s.players.length}
@@ -389,7 +391,7 @@ export function MusicGame(props: RoomProps) {
             ) : first ? (
               <p>Час від відкриття підказки · {time(m.reaction ?? 0)}</p>
             ) : stuck ? (
-              <p>{m.part === 3 ? 'Час розкрити пісню' : 'Потрібен наступний уривок'}</p>
+              <p>{m.part === hints.length ? 'Час розкрити пісню' : 'Потрібен легкий уривок'}</p>
             ) : last ? (
               <p>{nameOf(s, last)} — неправильна відповідь. Решта можуть відповідати.</p>
             ) : (
@@ -399,7 +401,7 @@ export function MusicGame(props: RoomProps) {
                   ? 'Звук із пристрою ведучого'
                   : m.played < m.part
                     ? 'Повтор попереднього уривка'
-                    : 'Підказка ' + m.part + ' з 3'}
+                    : 'Підказка ' + m.part + ' з ' + hints.length}
               </p>
             )}
           </div>

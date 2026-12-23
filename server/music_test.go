@@ -12,7 +12,7 @@ func musicGame(n int) *Game {
 	g.Quiz = Quiz{Mode: "music"}
 	key := strings.Repeat("a", 64)
 	for range n {
-		g.Quiz.Songs = append(g.Quiz.Songs, Song{Title: "Private song", Clips: []string{key, key, key, key}})
+		g.Quiz.Songs = append(g.Quiz.Songs, Song{Title: "Private song", Clips: []string{key, key, key}})
 	}
 	return g
 }
@@ -38,7 +38,7 @@ func TestMusicFlow(t *testing.T) {
 		}
 		v := g.snapshot("a", nil)
 		data, _ := json.Marshal(v)
-		if strings.Contains(string(data), "Private song") || strings.Contains(string(data), "clips") || v.Music.Points != 3 || v.Total != 5 {
+		if strings.Contains(string(data), "Private song") || strings.Contains(string(data), "clips") || v.Music.Points != 2 || v.Total != 5 {
 			t.Fatal(string(data))
 		}
 		if phase == listening {
@@ -74,30 +74,30 @@ func TestMusicFlow(t *testing.T) {
 	deny(t, g, "host", Action{Type: "play", Index: 3})
 	hint(t, g, 2)
 	hint(t, g, 1)
-	if g.musicPoints() != 2 || len(g.Music.Requests) != 0 || len(g.Attempted) > 0 {
+	if g.musicPoints() != 1 || len(g.Music.Requests) != 0 || len(g.Attempted) > 0 {
 		t.Fatal("wrong replay value")
 	}
 	step(t, g, "a", Action{Type: "buzz"}, startTime)
 	step(t, g, "host", Action{Type: "judge", Player: "a", Correct: true}, startTime)
 	v := g.snapshot("b", nil)
-	if g.player("a").Score != 2 || g.Phase != solution || v.Music.Title != "Private song" || v.Music.Played != 4 || len(v.Music.Clips) > 0 {
+	if g.player("a").Score != 1 || g.Phase != solution || v.Music.Title != "Private song" || v.Music.Played != 3 || len(v.Music.Clips) > 0 {
 		t.Fatal("answer or award incorrect")
 	}
 	deny(t, g, "host", Action{Type: "judge", Player: "a", Correct: true})
 	hint(t, g, 1)
-	hint(t, g, 4)
+	hint(t, g, 3)
 	host(t, g, "next")
-	if g.Round != 1 || g.Music.Part != 0 || g.Phase != ready || g.player("a").Score != 2 {
+	if g.Round != 1 || g.Music.Part != 0 || g.Phase != ready || g.player("a").Score != 1 {
 		t.Fatal("wrong transition")
 	}
 	host(t, g, "reveal")
-	if g.musicPoints() != 0 || g.player("a").Score != 2 {
+	if g.musicPoints() != 0 || g.player("a").Score != 1 {
 		t.Fatal("skip")
 	}
 	host(t, g, "next")
-	for i := 1; i <= 3; i++ {
-		hint(t, g, i)
-	}
+	hint(t, g, 1)
+	hint(t, g, 2)
+	deny(t, g, "host", Action{Type: "play", Index: 3})
 	deny(t, g, "b", Action{Type: "more"})
 	hint(t, g, 2)
 	step(t, g, "b", Action{Type: "buzz"}, startTime)
@@ -109,8 +109,8 @@ func TestMusicFlow(t *testing.T) {
 	hint(t, g, 1)
 	step(t, g, "b", Action{Type: "buzz"}, startTime)
 	step(t, g, "host", Action{Type: "judge", Player: "b", Correct: true}, startTime)
-	if g.player("b").Score != 4 {
-		t.Fatal("3 points")
+	if g.player("b").Score != 3 || g.snapshot("b", nil).Music.Points != 2 {
+		t.Fatal("hard hint must award 2 points")
 	}
 	host(t, g, "next")
 	host(t, g, "reveal")
@@ -147,5 +147,54 @@ func TestMusicDrawAndArrivalOrder(t *testing.T) {
 	}
 	if len(counts) != 3 {
 		t.Fatal("all three tied players must be eligible", counts)
+	}
+}
+
+func TestLegacyMusicRoom(t *testing.T) {
+	s, err := newServer(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.db.Close()
+	for _, tc := range []struct {
+		phase                                          string
+		part, played, wantPart, wantPlayed, wantPoints int
+	}{
+		{listening, 1, 1, 1, 1, 2},
+		{listening, 2, 2, 2, 2, 1},
+		{judging, 3, 1, 2, 1, 1},
+		{solution, 1, 4, 1, 3, 3},
+	} {
+		g := musicGame(2)
+		for i := range g.Quiz.Songs {
+			g.Quiz.Songs[i].Clips = []string{"hard", "medium", "easy", "reveal"}
+		}
+		g.Phase = tc.phase
+		g.Music = MusicState{Part: tc.part, Played: tc.played, Sequence: 7}
+		if g.Phase == solution {
+			g.Outcome = "correct"
+			g.Players[0].Score = 3
+		}
+		raw, err := json.Marshal(g)
+		if err != nil {
+			t.Fatal(err)
+		}
+		code := randomID(4)
+		if _, err := s.db.Exec("INSERT INTO games VALUES(?,?)", code, raw); err != nil {
+			t.Fatal(err)
+		}
+		rm, err := s.load(code)
+		if err != nil {
+			t.Fatal(err)
+		}
+		m := rm.game.snapshot("host", nil).Music
+		if m.Part != tc.wantPart || m.Played != tc.wantPlayed || m.Points != tc.wantPoints || m.Sequence != 7 || rm.game.Players[0].Score != g.Players[0].Score {
+			t.Fatalf("bad restored song: %+v", m)
+		}
+		for _, song := range rm.game.Quiz.Songs {
+			if strings.Join(song.Clips, ",") != "hard,easy,reveal" {
+				t.Fatalf("wrong clips: %v", song.Clips)
+			}
+		}
 	}
 }
