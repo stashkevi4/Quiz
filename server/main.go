@@ -23,9 +23,11 @@ import (
 )
 
 type Server struct {
-	db    *sql.DB
-	mu    sync.Mutex
-	rooms map[string]*room
+	files    map[string]string
+	playlist []bundledTrack
+	db       *sql.DB
+	mu       sync.Mutex
+	rooms    map[string]*room
 }
 
 func newServer(dbPath string) (*Server, error) {
@@ -200,6 +202,7 @@ func (s *Server) routes(static string) http.Handler {
 	mux.HandleFunc("GET /api/rooms/{code}/ws", s.socket)
 	mux.HandleFunc("POST /api/images", s.upload)
 	mux.HandleFunc("GET /api/images/{hash}", s.image)
+	mux.HandleFunc("GET /api/playlist", func(w http.ResponseWriter, r *http.Request) { respond(w, s.playlist) })
 	mux.HandleFunc("POST /api/audio", s.uploadAudio)
 	mux.HandleFunc("GET /api/audio/{hash}", s.audio)
 	mux.HandleFunc("GET /api/network", func(w http.ResponseWriter, r *http.Request) {
@@ -244,6 +247,9 @@ func main() {
 		log.Fatal(err)
 	}
 	defer s.db.Close()
+	if err := s.indexPlaylist("../StashQuiz Music"); err != nil {
+		log.Fatal(err)
+	}
 	_, port, _ := net.SplitHostPort(addr)
 	log.Printf("Quiz server http://localhost:%s (LAN http://%s:%s)", port, localIP(), port)
 	srv := http.Server{Addr: addr, Handler: s.routes("../web/dist"), ReadHeaderTimeout: 5 * time.Second}

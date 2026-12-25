@@ -43,7 +43,7 @@ async function decode(bytes: ArrayBuffer) {
 }
 
 export const hints = ['Складний', 'Легкий'] as const
-export type Clip = { hash: string; name: string; duration: number }
+export type Clip = { hash: string; name: string; duration?: number }
 export type Track = { title: string; clips: (Clip | null)[] }
 
 export async function loadAudio(hash: string) {

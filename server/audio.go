@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 )
 
 // The host converts each complete clip to stereo 16-bit PCM without metadata.
@@ -40,6 +41,16 @@ func (s *Server) uploadAudio(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) audio(w http.ResponseWriter, r *http.Request) {
+	if path, ok := s.files[r.PathValue("hash")]; ok {
+		w.Header().Set("Cache-Control", "private, max-age=86400")
+		if strings.HasSuffix(path, ".mp3") {
+			w.Header().Set("Content-Type", "audio/mpeg")
+		} else {
+			w.Header().Set("Content-Type", "audio/wav")
+		}
+		http.ServeFile(w, r, path)
+		return
+	}
 	var b []byte
 	if err := s.db.QueryRow("SELECT content FROM media WHERE hash=? AND mime='audio/wav'", r.PathValue("hash")).Scan(&b); err != nil {
 		http.NotFound(w, r)
@@ -53,6 +64,9 @@ func (s *Server) audio(w http.ResponseWriter, r *http.Request) {
 func (s *Server) checkAudio(songs []Song) error {
 	for i, song := range songs {
 		for j, key := range song.Clips {
+			if _, ok := s.files[key]; ok {
+				continue
+			}
 			var present bool
 			err := s.db.QueryRow("SELECT EXISTS(SELECT 1 FROM media WHERE hash=? AND mime='audio/wav')", key).Scan(&present)
 			if err != nil {

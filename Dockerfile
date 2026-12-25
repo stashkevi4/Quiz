@@ -17,6 +17,7 @@ FROM scratch
 # Mount only /data so a fresh volume never hides the executable or site.
 WORKDIR /data
 COPY --from=frontend /web/dist /web/dist
+COPY ["StashQuiz Music/", "/StashQuiz Music/"]
 COPY --from=backend /quizgame /quizgame
 EXPOSE 8080
 CMD ["/quizgame"]

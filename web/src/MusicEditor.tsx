@@ -33,11 +33,13 @@ const blank = (): Track => ({ title: '', clips: labels.map(() => null) })
 const complete = (track: Track) => track.title.trim() && track.clips.every(Boolean)
 const seconds = new Intl.NumberFormat('uk-UA', { maximumFractionDigits: 3 })
 
-function loadDraft(): Track[] {
+function loadDraft(): Track[] | null {
   // Leave the original four-file draft intact as a backup.
   const saved = localStorage.musicDraftV2 || localStorage.musicDraft
-  if (!saved) return [blank()]
+  if (!saved) return null
   const tracks: Track[] = JSON.parse(saved)
+  if (!tracks.length || (tracks.length === 1 && !tracks[0].title && !tracks[0].clips.some(Boolean)))
+    return null
   return tracks.map(({ title, clips }) => ({
     title,
     clips: clips.length === 4 ? [clips[0], clips[2] ?? clips[1], clips[3]] : clips,
@@ -45,7 +47,37 @@ function loadDraft(): Track[] {
 }
 
 export default function MusicEditor() {
-  const [tracks, setTracks] = useState<Track[]>(loadDraft)
+  const [draft] = useState(loadDraft)
+  const [defaults, setDefaults] = useState<Track[] | null>(null)
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    const controller = new AbortController()
+    fetch('/api/playlist', { signal: controller.signal })
+      .then(async (res) => {
+        if (!res.ok) throw Error()
+        const list = await res.json()
+        if (!Array.isArray(list) || !list.length) throw Error()
+        setDefaults(list)
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setFailed(true)
+      })
+    return () => controller.abort()
+  }, [])
+  if (!draft && !defaults && !failed) return <main className="card">Завантажуємо плейлист…</main>
+  return <Editor initial={draft ?? defaults ?? [blank()]} defaults={defaults} failed={failed} />
+}
+
+function Editor({
+  initial,
+  defaults,
+  failed,
+}: {
+  initial: Track[]
+  defaults: Track[] | null
+  failed: boolean
+}) {
+  const [tracks, setTracks] = useState(initial)
   const [index, select] = useState(0)
   const [busy, setBusy] = useState('')
   const [playing, setPlaying] = useState(-1)
@@ -53,8 +85,12 @@ export default function MusicEditor() {
   const generation = useRef(0)
   const track = tracks[index]
   useEffect(() => {
-    localStorage.musicDraftV2 = JSON.stringify(tracks)
-  }, [tracks])
+    if (tracks === defaults) {
+      localStorage.musicDraftV2 = '[]'
+    } else if (!failed || tracks !== initial) {
+      localStorage.musicDraftV2 = JSON.stringify(tracks)
+    }
+  }, [tracks, defaults, failed, initial])
   useEffect(
     () => () => {
       generation.current++
@@ -123,6 +159,16 @@ export default function MusicEditor() {
       }
     }
   }
+  function replacePlaylist(next: Track[]) {
+    if (
+      tracks !== defaults &&
+      tracks.some((t) => t.title || t.clips.some(Boolean)) &&
+      !confirm('Замінити поточний плейлист? Зміни в чернетці буде втрачено.')
+    )
+      return
+    choose(0)
+    setTracks(next)
+  }
   function demo() {
     void run('demo', async () => {
       const result = await examples()
@@ -177,6 +223,17 @@ export default function MusicEditor() {
           >
             <Plus />
             Додати раунд
+          </button>
+          {failed && (
+            <div role="alert">Не вдалося завантажити стандартний плейлист. Оновіть сторінку.</div>
+          )}
+          {defaults && tracks !== defaults && (
+            <button className="text wide" disabled={!!busy} onClick={() => replacePlaylist(defaults)}>
+              Відновити стандартний плейлист
+            </button>
+          )}
+          <button className="text wide" disabled={!!busy} onClick={() => replacePlaylist([blank()])}>
+            Новий плейлист
           </button>
           <button className="text wide" disabled={!!busy} onClick={demo}>
             <Headphones />
@@ -251,7 +308,12 @@ export default function MusicEditor() {
                         'Завантажуємо…'
                       ) : clip ? (
                         <>
-                          <span>{seconds.format(clip.duration)} с</span> · <span>{clip.name}</span>
+                          {clip.duration != null && (
+                            <>
+                              <span>{seconds.format(clip.duration)} с</span> ·{' '}
+                            </>
+                          )}
+                          <span>{clip.name}</span>
                         </>
                       ) : (
                         'Аудіофайл'
