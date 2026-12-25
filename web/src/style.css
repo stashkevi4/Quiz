@@ -4,7 +4,7 @@
 :root {
   font-family: 'Nunito Variable', sans-serif;
   color: #231958;
-  background: #331298;
+  background: #07164c;
   font-synthesis: none;
   --ink: #231958;
   --purple: #6230de;
@@ -96,48 +96,64 @@ p {
   flex-direction: column;
   --bar: 96px;
 }
-.sky,
-.sky:before,
-.sky:after {
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  content: '';
-  pointer-events: none;
-}
 .sky {
-  z-index: -2;
-  background: radial-gradient(
-    ellipse 85% 104% at 38% 47%,
-    #8842f3 0%,
-    #5b2edc 40%,
-    #3d20b7 69%,
-    #281473 100%
-  );
-  overflow: hidden;
-}
-.sky:before {
-  background: repeating-conic-gradient(
-    from -3deg at 33% 51%,
-    #bf94ff16 0deg 9deg,
-    transparent 9.2deg 19deg
-  );
-  mask-image: radial-gradient(ellipse at 33% 51%, #000 20%, #0007 67%, transparent 100%);
-}
-.sky:after {
-  background: radial-gradient(#1f0a84 1.6px, transparent 2px) 0 0/10px 10px;
-  mask-image:
-    radial-gradient(ellipse 50% 53% at 0 104%, black, transparent 90%),
-    radial-gradient(ellipse 46% 53% at 105% 1%, black, transparent 90%);
-  opacity: 0.58;
-}
-.landing:before {
-  content: '';
-  z-index: -1;
   position: fixed;
   inset: 0;
-  background: url(/confetti.svg) center center/100% auto no-repeat;
+  z-index: -1;
   pointer-events: none;
+  overflow: hidden;
+  background: #07164c url(/holiday/village.webp) center bottom / 100% 100% no-repeat;
+}
+.inside .sky {
+  background-image: linear-gradient(#06144233, #07194ca6), url(/holiday/village.webp);
+}
+.sky::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 -320px;
+  background:
+    radial-gradient(circle at 20% 28%, #fff9 1px, transparent 2px),
+    radial-gradient(circle at 63% 76%, #fff5 1px, transparent 2.5px),
+    radial-gradient(circle at 80% 17%, #ccf5ff96 1.6px, transparent 3px),
+    radial-gradient(circle at 42% 55%, #fff9 1px, transparent 1.6px);
+  background-size: 286px 320px;
+  animation: snowfall 28s linear infinite;
+}
+.inside .sky::before {
+  animation: none;
+  opacity: 0.35;
+}
+@keyframes snowfall {
+  from {
+    transform: translateY(-320px);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+.sky::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: url(/holiday/lights.svg) center top / min(52vw, 720px, 100vw - 650px, calc(var(--bar) * 9))
+    auto no-repeat;
+}
+@media (max-aspect-ratio: 5/4) {
+  .sky {
+    background-size: auto 100%;
+  }
+}
+@media (max-width: 900px) {
+  .sky::after {
+    background-size: 37vw auto;
+  }
+}
+@media (max-width: 715px) {
+  .sky::after {
+    background-size: 170px auto;
+    background-repeat: repeat-x;
+    background-position: center -6px;
+  }
 }
 header {
   height: var(--bar);
@@ -152,15 +168,31 @@ header {
   flex-shrink: 0;
 }
 .brand {
-  gap: 5px;
-  letter-spacing: -1.2px;
-  font: 900 29px/1 var(--heading);
-  text-shadow: 0 3px #2e1287;
+  font-size: 31px;
+  padding-left: 0.28em;
+}
+.wordmark {
+  display: inline-block;
+  position: relative;
+  color: white;
+  letter-spacing: -0.055em;
+  font: 900 1em/1 var(--heading);
+  text-shadow: 0 0.09em #14357c;
   transform: skew(-6deg);
 }
-.brand img {
-  height: 39px;
-  filter: drop-shadow(0 3px #2e1287);
+.wordmark span {
+  color: #ffde4e;
+  text-shadow: 0 0.09em #b34a11;
+}
+.wordmark::before {
+  content: '';
+  background: url(/holiday/hat.svg) center / contain no-repeat;
+  position: absolute;
+  width: 1.18em;
+  height: 0.85em;
+  left: -0.45em;
+  top: -0.49em;
+  transform: rotate(-33deg);
 }
 nav,
 .row {
@@ -202,6 +234,27 @@ nav,
 }
 .hero {
   position: relative;
+  container-type: inline-size;
+}
+.hero .wordmark {
+  position: absolute;
+  left: 50%;
+  top: 42%;
+  font-size: 28cqw;
+  line-height: 0.85;
+  text-align: center;
+  transform: translate(-50%, -50%) rotate(-7deg) skew(-6deg);
+  -webkit-text-stroke: 0.115em #101546;
+  paint-order: stroke fill;
+  filter: drop-shadow(0 0.045em #101546);
+}
+.hero .wordmark span {
+  display: block;
+}
+.hero .wordmark::before {
+  width: 1em;
+  top: -0.54em;
+  left: -0.31em;
 }
 .hero img {
   display: block;
@@ -481,10 +534,6 @@ li::marker {
   }
   .brand {
     font-size: 23px;
-    gap: 2px;
-  }
-  .brand img {
-    height: 32px;
   }
   nav {
     gap: 8px;
@@ -550,16 +599,6 @@ li::marker {
   .separator {
     margin: 15px 0 12px;
   }
-  .landing:before {
-    background-size: auto 94%;
-  }
-  .sky:before {
-    background: repeating-conic-gradient(
-      from -3deg at 50% 26%,
-      #bf94ff16 0deg 9deg,
-      transparent 9.2deg 19deg
-    );
-  }
 }
 @media (max-width: 390px) {
   header {
@@ -567,9 +606,6 @@ li::marker {
   }
   .brand {
     font-size: 20px;
-  }
-  .brand img {
-    height: 27px;
   }
   .glass {
     font-size: 13px;

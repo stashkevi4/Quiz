@@ -1,10 +1,10 @@
-# КвізБум!
+# StashQuiz
 
 Two Ukrainian-language party games for a host and players on separate devices. Go serves the React app, manages each room over WebSockets, and stores games, images and audio clips in SQLite.
 
 ## Run from the portable ZIP
 
-The archive includes the built interface and server source. Extract the entire archive on a computer with Go 1.24+ and permission to accept local connections. From the extracted QuizBoom directory run the following commands. The first run needs access to Go dependencies.
+The archive includes the built interface and server source. Extract the entire archive on a computer with Go 1.24+ and permission to accept local connections. From the extracted StashQuiz directory run the following commands. The first run needs access to Go dependencies.
 
 ```sh
 cd server
@@ -35,8 +35,8 @@ For a different port or database, run `HTTP_ADDR=:18080 DB_PATH=/path/to/game.sq
 To test the same image locally with a separate database, run
 
 ```sh
-docker build -t quizboom .
-docker run --rm -p 127.0.0.1:18080:18080 -e PORT=18080 -v quizboom-data:/data quizboom
+docker build -t stashquiz .
+docker run --rm -p 127.0.0.1:18080:18080 -e PORT=18080 -v quizboom-data:/data stashquiz
 ```
 
 Open [localhost:18080](http://localhost:18080). The named volume keeps the game data when the container exits.
@@ -46,7 +46,7 @@ Open [localhost:18080](http://localhost:18080). The named volume keeps the game 
 1. Choose [Вгадай пісню за 1 секунду](http://localhost:8080/#music) on the home screen. Choose **Додати 2 демопісні** to try two instrumental examples, or enter your own song title and artist. Each playlist entry is one round. Add, reorder or remove entries as needed. The editor saves the draft in this browser separately from both quiz drafts.
 2. Supply **three separate audio files** for each song. Choose a hard hint worth 2 points, an easy hint worth 1 point, and a separate reveal clip. Each clip plays in full, including hints shorter or longer than one second. The editor displays the duration beside each filename. Use the play icon to preview it. The browser must be able to decode the files, such as MP3 or WAV. Each file can be up to 48 MiB before conversion and 32 MiB as stereo PCM (about 190 seconds). If an earlier version trimmed or padded a hint, replace it with the original file.
 3. Connect shared speakers to the host. Create a room and have each player scan the QR code or use **Приєднатися за кодом**. Players automatically enter the correct game. Only the host receives the audio links. The header sound control affects interface sounds. Music playback uses separate controls on the host.
-4. Press **Почати гру**, then play the first clip to enable the buzzers. The first player to press answers aloud. The scoreboard shows the other players’ delays in seconds to three decimal places. The server timestamps receipt, so network latency affects results. Players tied in the earliest millisecond have equal chances in a random draw.
+4. Press **Почати гру**, then play the first clip to enable the buzzers. The first player to press answers aloud. The scoreboard shows the other players’ delays in seconds to three decimal places. The server timestamps receipt, so network latency affects results. Players tied in the earliest millisecond have equal chances in a random draw. As in the classic quiz, **Скасувати натискання** reopens the buzzers after an accidental press, preserving scores and earlier lockouts.
 5. Mark a wrong answer to lock only that player out of this hint without deducting points. Others can buzz again. A player can request another clip with **Ще уривок**. The host can unlock the easy hint regardless of the vote count. This clears lockouts and lowers the award from 2 points to 1. Replaying an unlocked clip preserves the award and lockouts.
 6. Mark a correct answer to award points and automatically play the reveal clip. Use **Розкрити без балів** to reveal the answer without a winner at any time. Advance with **Наступна пісня**, or show **Підсумки гри** after the last song.
 
@@ -64,13 +64,13 @@ The holiday quiz uses the printed values on each board. Round two multiplies the
 
 For regular quizzes, assign higher amounts to harder questions within a category. Saving sorts the questions by their value. Values shown in the editor include the previous board’s maximum. A custom change to that maximum also updates all later boards. The standard ranges are $200–$1,000, $1,200–$2,000 and $2,200–$3,000. The stored quiz uses relative values for each round, and the server calculates the displayed and scored amounts.
 
-Three random tiles per game become solo surprises, with at least one per board. If there are fewer than three tiles, all of them become surprises. Their locations are drawn each time play starts and survive a reconnect or server restart. Only the chooser can set the stake, even if the host clicks on their behalf. The stake can be any whole amount from $1 through that board’s highest printed value, regardless of the score or which tiles have already been used. The question is revealed after the stake is locked. Only the chooser may buzz once the host opens the buzzer. A correct answer earns the stake. An incorrect answer loses it and ends the question. The chooser retains control. Skipping a question as host leaves the score unchanged.
+Three random tiles per game become solo surprises, with at least one per board. If there are fewer than three tiles, all of them become surprises. Their locations are drawn each time play starts and survive a reconnect or server restart. Only the chooser can set the stake, even if the host clicks on their behalf. The stake can be any whole amount from $1 through that board’s highest printed value, regardless of the score or which tiles have already been used. The question is revealed after the stake is locked. The chooser answers aloud immediately and the host can grade the answer directly. There is no buzzer for a solo question. A correct answer earns the stake. An incorrect answer loses it and ends the question. The chooser retains control. Skipping a question as host leaves the score unchanged.
 
 ## Play the classic quiz
 
 1. Choose **Класична вікторина**. Use the included quiz, edit individual categories and the final, or choose **З нуля** for a blank template. Select one to three rounds. The sample has six categories per round, five questions per category, and one final. The editor supports up to eight categories per round and eight questions per category. Each question takes text and an optional PNG, JPEG, WebP or GIF up to 5 MB. The editor keeps separate regular and holiday drafts in the browser. Uploads are stored on this server.
 2. Select **Створити кімнату**. Players scan the QR code on the host screen or open the LAN address printed by the server and enter the six-digit code. With several network interfaces, the QR code may select the wrong one. Open the app through the correct LAN address before creating the room to use that address for invites.
-3. Pick a starting player, press **Почати раунд**, then reveal each category. The host sees a short introduction above the board and can tap a revealed category name to read it again. Edit or clear it in **Опис для ведучого** when preparing the game. Press **До запитань** after reading the last introduction. If the last category has no introduction, the board opens automatically. The chosen player can tap a tile or call out a category and value for the host to open. A crown marks the chooser. The host can end a round early after confirmation.
+3. Pick a starting player, press **Почати раунд**, then reveal each category. The host sees a short introduction above the board and can tap a revealed category name to read it again. Edit or clear it in **Опис для ведучого** when preparing the game. Press **До запитань** after reading the last introduction. If the last category has no introduction, the board opens automatically. The chosen player can tap a tile or call out a category and value for the host to open. A crown marks the chooser. Before grading the first answer, the host can use **Скасувати вибір** to restore a mistakenly opened tile and let the same player choose again. A cancelled solo stake is cleared. The host can end a round early after confirmation.
 4. Read the question and press **Дозволити відповідати**. Buzzers stay open until a player answers or the host selects **Немає відповіді** to reveal the answer without changing scores. The first buzz gets a verbal answer. Delays are measured from arrival at the server and shown in seconds to three decimal places. Network latency affects the order. The host can check the answer privately and mark the response. A miss costs the question value, locks that player out for the question and immediately reopens the buzzer for the remaining players. A correct player earns the value and chooses next. If nobody succeeds the chooser stays the same.
 5. Players bet before seeing the final question. Positive balances allow bets from $1 to the full balance. Nonpositive balances reset to $1 and permit bets up to $1,000. Players submit private text answers. The host closes submissions, grades answers, and reveals the results together. The host can explicitly close either step early. Missing bets then default to $1 and missing answers count as incorrect. A correct answer adds the wager and a miss deducts it. Ties share the rank.
 

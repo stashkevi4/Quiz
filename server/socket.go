@@ -91,7 +91,7 @@ func (rm *room) handle(c *client, a Action, received time.Time) {
 	g.Players = slices.Clone(g.Players)
 	g.Buzzes = slices.Clone(g.Buzzes)
 	g.Attempted = slices.Clone(g.Attempted)
-	if a.Type == "pick" {
+	if a.Type == "pick" || a.Type == "cancelPick" {
 		g.Used = slices.Clone(g.Used)
 		for i := range g.Used {
 			g.Used[i] = slices.Clone(g.Used[i])

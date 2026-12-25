@@ -1,7 +1,25 @@
 import { useState } from 'react'
-import { ArrowRight, Check, Eye, EyeOff, Gift, LockKeyhole, X, Zap } from 'lucide-react'
+import { ArrowRight, Check, Eye, EyeOff, Gift, LockKeyhole, Undo2, X, Zap } from 'lucide-react'
 import { money, nameOf, type RoomProps, type Question } from './model'
 import { ClueImage } from './ClueImage'
+
+function CancelPick({ send }: Pick<RoomProps, 'send'>) {
+  return (
+    <button
+      className="glass slim"
+      onClick={() => {
+        if (
+          confirm(
+            'Повернути запитання на поле? Той самий гравець зможе обрати ще раз. Рахунок не зміниться.',
+          )
+        )
+          send('cancelPick')
+      }}
+    >
+      <Undo2 /> Скасувати вибір
+    </button>
+  )
+}
 
 function Surprise({ s, send }: RoomProps) {
   const max = s.maximum!
@@ -24,8 +42,8 @@ function Surprise({ s, send }: RoomProps) {
             }}
           >
             <p>
-              Лише ви можете відповісти. Оберіть суму. За правильну відповідь ви її отримаєте, за помилку
-              — втратите.
+              Оберіть суму й одразу відповідайте вголос. За правильну відповідь ви її отримаєте, за
+              помилку — втратите.
             </p>
             <label>
               Вартість від $1 до {money(max)}
@@ -60,15 +78,18 @@ function Surprise({ s, send }: RoomProps) {
               зможе відповісти.
             </p>
             {s.me === 'host' && (
-              <button
-                className="text"
-                onClick={() => {
-                  if (confirm('Пропустити запитання, не відкриваючи його? Рахунок не зміниться.'))
-                    send('skip')
-                }}
-              >
-                Пропустити запитання
-              </button>
+              <>
+                <CancelPick send={send} />
+                <button
+                  className="text"
+                  onClick={() => {
+                    if (confirm('Пропустити запитання, не відкриваючи його? Рахунок не зміниться.'))
+                      send('skip')
+                  }}
+                >
+                  Пропустити запитання
+                </button>
+              </>
             )}
           </>
         )}
@@ -163,10 +184,9 @@ const seconds = (ms: number) => (ms / 1000).toFixed(3).replace('.', ',') + ' с'
 
 function Buzzer({ s, send }: RoomProps) {
   const [sent, setSent] = useState(false)
-  const first = s.buzzes?.[0]
+  const responder = s.surprise ? s.chooser : s.buzzes?.[0]?.id
   const mine = s.buzzes?.find((b) => b.id === s.me)
-  const spectator = s.surprise && s.me !== s.chooser
-  const eligible = !spectator && !s.attempted?.includes(s.me)
+  const eligible = !s.surprise && !s.attempted?.includes(s.me)
   const host = s.me === 'host'
   const reading = s.phase === 'reading'
   const locked = !eligible || reading || !!mine || sent
@@ -178,10 +198,10 @@ function Buzzer({ s, send }: RoomProps) {
   }
   return (
     <>
-      {first && (
-        <div className="buzz-log" aria-live="polite">
+      {responder && (
+        <div className={s.surprise ? 'buzz-log buzz-area' : 'buzz-log'} aria-live="polite">
           <h2>
-            {first.id === s.me ? (
+            {responder === s.me ? (
               s.surprise ? (
                 'Відповідайте вголос'
               ) : (
@@ -189,27 +209,16 @@ function Buzzer({ s, send }: RoomProps) {
               )
             ) : (
               <>
-                Відповідає <em>{nameOf(s, first.id)}</em>
+                Відповідає <em>{nameOf(s, responder)}</em>
               </>
             )}
           </h2>
-          {s.buzzes!.slice(1).map((b) => (
+          {s.buzzes?.slice(1).map((b) => (
             <span key={b.id} className={b.id === s.me ? 'mine' : ''}>
               {b.id === s.me ? 'Ви' : nameOf(s, b.id)} +{seconds(b.delay)}
             </span>
           ))}
         </div>
-      )}
-      {s.surprise && !first && (
-        <p>
-          {spectator ? (
-            <>
-              Відповідає лише <b>{nameOf(s, s.chooser)}</b>
-            </>
-          ) : (
-            'Це ваше персональне запитання'
-          )}
-        </p>
       )}
       {s.attempted?.includes(s.me) && <p>Ви вже відповідали на це запитання</p>}
       {!host && eligible && !mine && (
@@ -223,55 +232,65 @@ function Buzzer({ s, send }: RoomProps) {
             onClick={buzz}
           >
             {reading ? <LockKeyhole /> : <Zap fill="currentColor" />}
-            {reading ? 'Чекайте старту' : first ? 'Перевірити час' : 'Відповісти'}
+            {reading ? 'Чекайте старту' : responder ? 'Перевірити час' : 'Відповісти'}
           </button>
           <p>
             {reading
               ? 'Ведучий ще читає запитання'
-              : first
+              : responder
                 ? 'Натисніть, щоб побачити різницю в часі'
-                : s.surprise
-                  ? 'Натисніть і відповідайте вголос'
-                  : 'Перший гравець відповідає вголос'}
+                : 'Перший гравець відповідає вголос'}
           </p>
         </div>
       )}
-      {host &&
-        (first ? (
+      {host && (
+        <>
+          {!responder && !reading && <p role="status">Очікуємо на відповідь…</p>}
           <div className="row center wrap">
-            <button className="good" onClick={() => send('judge', { correct: true })}>
-              <Check />
-              Правильно +{money(s.question!.value!)}
-            </button>
-            <button className="bad" onClick={() => send('judge', { correct: false })}>
-              <X />
-              Неправильно −{money(s.question!.value!)}
-            </button>
-          </div>
-        ) : (
-          <>
-            {!reading && <p role="status">Очікуємо на відповідь…</p>}
-            <div className="row center wrap">
-              {reading && (
+            {responder ? (
+              <>
+                <button className="good" onClick={() => send('judge', { correct: true })}>
+                  <Check />
+                  Правильно +{money(s.question!.value!)}
+                </button>
+                <button className="bad" onClick={() => send('judge', { correct: false })}>
+                  <X />
+                  Неправильно −{money(s.question!.value!)}
+                </button>
+              </>
+            ) : (
+              reading && (
                 <button className="primary" onClick={() => send('open')}>
                   <Zap fill="currentColor" />
                   Дозволити відповідати
                 </button>
-              )}
-              <button
-                className="glass"
-                onClick={() => {
-                  if (
-                    confirm('Показати правильну відповідь і завершити запитання? Рахунок не зміниться.')
-                  )
-                    send('skip')
-                }}
-              >
-                {reading ? 'Пропустити' : 'Немає відповіді'}
+              )
+            )}
+            {responder && !s.surprise ? (
+              <button className="glass slim" onClick={() => send('cancelBuzz', { player: responder })}>
+                <Undo2 /> Скасувати натискання
               </button>
-            </div>
-          </>
-        ))}
+            ) : (
+              <>
+                <button
+                  className="glass"
+                  onClick={() => {
+                    if (
+                      confirm(
+                        'Показати правильну відповідь і завершити запитання? Рахунок не зміниться.',
+                      )
+                    )
+                      send('skip')
+                  }}
+                >
+                  {reading || s.surprise ? 'Пропустити' : 'Немає відповіді'}
+                </button>
+                {!s.attempted?.length && <CancelPick send={send} />}
+              </>
+            )}
+          </div>
+        </>
+      )}
     </>
   )
 }

@@ -15,6 +15,7 @@ import {
   Snowflake,
   Square,
   Trophy,
+  Undo2,
   X,
   Zap,
 } from 'lucide-react'
@@ -171,6 +172,9 @@ function HostDeck({ s, send }: RoomProps) {
               >
                 <X />
                 Неправильно
+              </button>
+              <button className="glass slim" onClick={() => send('cancelBuzz', { player: first.id })}>
+                <Undo2 /> Скасувати натискання
               </button>
             </div>
           )}

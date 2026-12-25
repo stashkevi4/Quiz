@@ -116,6 +116,9 @@ func (s *Server) load(code string) (*room, error) {
 	}
 	if rm.game.Quiz.Mode == "music" {
 		rm.game.upgradePlaylist()
+	} else if rm.game.Stake > 0 && (rm.game.Phase == reading || rm.game.Phase == buzzing) {
+		// Older rooms waited for the solo player to buzz after setting the stake.
+		rm.game.advance(judging)
 	}
 	s.rooms[code] = rm
 	return rm, nil

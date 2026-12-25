@@ -6,13 +6,11 @@ import {
   Hash,
   LogOut,
   Mic,
-  Music2,
-  Music4,
   UserRound,
   Volume2,
   VolumeX,
   X,
-  Sparkle,
+  Snowflake,
 } from 'lucide-react'
 import '@fontsource-variable/rubik'
 import '@fontsource-variable/nunito'
@@ -25,6 +23,14 @@ import { Room } from './Room'
 const Editor = lazy(() => import('./Editor'))
 const MusicEditor = lazy(() => import('./MusicEditor'))
 
+function Wordmark() {
+  return (
+    <span className="wordmark">
+      Stash<span>Quiz</span>
+    </span>
+  )
+}
+
 function Header({ inGame, music }: { inGame: boolean; music: boolean }) {
   const [muted, setMuted] = useState(localStorage.muted === 'yes')
   const help = useRef<HTMLDialogElement>(null)
@@ -34,9 +40,8 @@ function Header({ inGame, music }: { inGame: boolean; music: boolean }) {
   }
   return (
     <header>
-      <button className="brand" onClick={home} aria-label="КвізБум! На головну">
-        <img src="/bolt.svg" alt="" />
-        КвізБум!
+      <button className="brand" onClick={home} aria-label="StashQuiz. На головну">
+        <Wordmark />
       </button>
       <nav>
         <button
@@ -105,11 +110,12 @@ function Header({ inGame, music }: { inGame: boolean; music: boolean }) {
               <li>
                 <b>Оберіть запитання.</b> Ведучий визначає першого гравця, відкриває категорії та зачитує
                 описи. Коли поле стане активним, назвіть категорію й вартість уголос або натисніть на
-                клітинку.
+                клітинку. Якщо відкрили не ту, ведучий може натиснути «Скасувати вибір».
               </li>
               <li>
                 <b>Встигніть першими.</b> Ведучий читає запитання й натискає «Дозволити відповідати».
-                Тисніть кнопку та відповідайте вголос, якщо випередили інших.
+                Тисніть кнопку та відповідайте вголос, якщо випередили інших. Якщо натиснули випадково,
+                ведучий може натиснути «Скасувати натискання» без зміни рахунку.
               </li>
               <li>
                 <b>Набирайте бали.</b> Правильна відповідь додає вартість запитання та дає право вибору.
@@ -118,8 +124,8 @@ function Header({ inGame, music }: { inGame: boolean; music: boolean }) {
               </li>
               <li>
                 <b>Знайдіть сюрприз.</b> На полях гри заховано до трьох запитань-сюрпризів. Лише гравець,
-                який обрав клітинку, визначає її вартість від $1 до максимуму поля, а потім відповідає.
-                За помилку з рахунку знімається обрана сума. Другої спроби немає.
+                який обрав клітинку, визначає її вартість від $1 до максимуму поля й одразу відповідає
+                вголос. Натискати «Відповісти» не потрібно. За помилку гравець втрачає ставку.
               </li>
               <li>
                 <b>Ризикніть у фіналі.</b> Поставте від $1 до всієї суми. За нульового чи від’ємного
@@ -145,33 +151,21 @@ function Modes() {
   }
   return (
     <main className="modes">
-      <h1>Оберіть гру</h1>
+      <h1>
+        <Snowflake aria-hidden="true" />
+        Оберіть гру
+        <Snowflake aria-hidden="true" />
+      </h1>
       <div className="mode-grid">
         <button className="mode-card" aria-label="Класична вікторина" onClick={() => go('create')}>
-          <span className="poster quiz-poster" aria-hidden="true">
-            <span className="mini-board">
-              {[200, 200, 200, 400, '?', 400, 600, 600, 600].map((n, i) => (
-                <b key={i}>{n}</b>
-              ))}
-            </span>
-            <img src="/bolt.svg" alt="" />
-            <Sparkle />
-            <Sparkle />
-          </span>
+          <img className="poster" src="/holiday/gift.webp" alt="" />
           <span className="mode-name">
             Класична вікторина
             <ArrowRight />
           </span>
         </button>
         <button className="mode-card" aria-label="Вгадай пісню за 1 секунду" onClick={() => go('music')}>
-          <span className="poster song-poster" aria-hidden="true">
-            <span className="vinyl">
-              <b>1 с</b>
-            </span>
-            <Music4 />
-            <Music2 />
-            <Sparkle />
-          </span>
+          <img className="poster" src="/holiday/headphones.webp" alt="" />
           <span className="mode-name">
             Вгадай пісню
             <br /> за 1 секунду
@@ -223,7 +217,8 @@ function Home({ initial }: { initial: string }) {
   return (
     <main className="home">
       <div className="hero">
-        <img src="/game.svg" alt="Квіз Бум!" />
+        <img src="/game.svg" alt="" />
+        <Wordmark />
       </div>
       <section className="join card">
         <h1>Увійти в гру</h1>

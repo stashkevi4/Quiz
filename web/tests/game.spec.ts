@@ -18,6 +18,30 @@ async function enter(p: Page, code: string, name: string) {
   await expect(p.getByText('Ви у грі!')).toBeVisible()
 }
 
+test('StashQuiz branding and game selection on desktop and mobile', async ({ page }) => {
+  await page.goto('/')
+  await expect(page).toHaveTitle('StashQuiz — Гра для компанії')
+  await expect(page.locator('.brand')).toHaveText('StashQuiz')
+  for (const [width, height] of [
+    [390, 844],
+    [1366, 800],
+  ]) {
+    await page.setViewportSize({ width, height })
+    for (const poster of await page.locator('.mode-card img').all()) {
+      await expect
+        .poll(() => poster.evaluate((img: HTMLImageElement) => img.naturalWidth))
+        .toBeGreaterThan(0)
+    }
+    await expect(btn(page, 'Приєднатися за кодом')).toBeInViewport({ ratio: 1 })
+    await capture(page, 'modes-' + width)
+    await btn(page, 'Приєднатися за кодом').click()
+    await expect(page.locator('.hero .wordmark')).toHaveText('StashQuiz')
+    await capture(page, 'join-' + width)
+    await btn(page, 'StashQuiz. На головну').click()
+    await expect(page.locator('.mode-card')).toHaveCount(2)
+  }
+})
+
 test('A host and two players play through the final', async ({ page: host, browser, baseURL }) => {
   const phone = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, baseURL }
   const a = await browser.newPage(phone),
@@ -34,6 +58,9 @@ test('A host and two players play through the final', async ({ page: host, brows
   const code = await host.locator('.invite strong').innerText()
   await enter(a, code, 'Оля')
   await enter(b, code, 'Іван')
+  await btn(host, 'Оля').click()
+  await btn(host, 'Оля').click()
+  await expect(btn(host, 'Почати раунд')).toBeDisabled()
   await btn(host, 'Оля').click()
   await capture(host, 'lobby')
   await btn(host, 'Почати раунд').click()
@@ -71,6 +98,10 @@ test('A host and two players play through the final', async ({ page: host, brows
     break
   }
   expect(picked).not.toBe('')
+  await expect(btn(a, 'Скасувати вибір')).toHaveCount(0)
+  await btn(host, 'Скасувати вибір').click()
+  await expect(btn(b, picked)).toBeDisabled()
+  await btn(a, picked).tap()
   await expect(btn(a, 'Чекайте старту')).toBeDisabled()
   await expect(b.getByText(answer)).toHaveCount(0)
   await btn(host, 'Дозволити відповідати').click()
@@ -79,6 +110,10 @@ test('A host and two players play through the final', async ({ page: host, brows
   await btn(b, 'Перевірити час').tap()
   await expect(b.locator('.mine')).toHaveText(/Ви \+\d+,\d{3} с/)
   await capture(host, 'judge')
+  await btn(host, 'Скасувати натискання').click()
+  await expect(btn(a, 'Відповісти')).toBeEnabled()
+  await expect(btn(b, 'Відповісти')).toBeEnabled()
+  await btn(a, 'Відповісти').tap()
   await btn(host, 'Неправильно −$600').click()
   await expect(a.getByText('Ви вже відповідали на це запитання')).toBeVisible()
   await expect(a.locator('.gamebar')).toContainText('−$600')
@@ -395,8 +430,10 @@ test('Christmas game has 60 clues, speeches, hidden song titles, three solo stak
     'Юний орел',
     'Сніг',
   ]
-  async function checkClue(index: number) {
-    await expect(a.locator('.buzz')).toBeInViewport()
+  async function checkClue(index: number, solo = false) {
+    const playerAction = a.locator(solo ? '.buzz-log' : '.buzz')
+    const hostAction = solo ? host.locator('.good') : btn(host, 'Дозволити відповідати')
+    await expect(playerAction).toBeInViewport()
     if (index >= 30) {
       if (index < 35) {
         const rebus = a.locator('.prompt.rebus h2')
@@ -434,7 +471,7 @@ test('Christmas game has 60 clues, speeches, hidden song titles, three solo stak
           await expect(p.locator('.prompt')).not.toContainText(secondAnswers[index - 30].slice(0, 4))
         }
         await expect(a.locator('.year-hint')).toBeInViewport({ ratio: 1 })
-        await expect(a.locator('.buzz')).toBeInViewport({ ratio: 1 })
+        await expect(playerAction).toBeInViewport({ ratio: 1 })
         await capture(a, 'holiday-speech-' + index)
         if (index === 35) await capture(host, 'holiday-speech-host')
       } else if (index < 45) {
@@ -450,7 +487,7 @@ test('Christmas game has 60 clues, speeches, hidden song titles, three solo stak
         await expect(review).toContainText(hints[index - 40])
         await expect(review).not.toContainText(/Монополія|Catan|EXIT|Вибухові кошенята|Манчкін/i)
         await expect(review).toBeInViewport({ ratio: 1 })
-        await expect(a.locator('.buzz')).toBeInViewport({ ratio: 1 })
+        await expect(playerAction).toBeInViewport({ ratio: 1 })
         await expect(host.locator('.scores')).toBeInViewport({ ratio: 1 })
         if (index === 42) await capture(a, 'holiday-review')
         if (index === 44) {
@@ -469,7 +506,7 @@ test('Christmas game has 60 clues, speeches, hidden song titles, three solo stak
         await expect(tale).toContainText(hints[index - 45])
         await expect(tale).not.toContainText(/попелюшк|рукавичк|поросят|ріпк|коза-дереза/i)
         await expect(tale).toBeInViewport({ ratio: 1 })
-        await expect(a.locator('.buzz')).toBeInViewport({ ratio: 1 })
+        await expect(playerAction).toBeInViewport({ ratio: 1 })
         await expect(host.locator('.scores')).toBeInViewport({ ratio: 1 })
         if (index === 46) {
           await expect(a.locator('.prompt.quote p')).toHaveText('Акт про нещасний випадок')
@@ -489,7 +526,9 @@ test('Christmas game has 60 clues, speeches, hidden song titles, three solo stak
           await expect(p.locator('.correct-choice,.thread-reply,.answer')).toHaveCount(0)
           if (index === 52) {
             await expect(p.locator('.thread-mask')).toBeVisible()
-            await expect(p.locator('.prompt')).not.toContainText(/Укрзалізниця|ukrainianrailways/i)
+            await expect(p.locator('.prompt h2')).toHaveText(
+              'Що відповіла «Укрзалізниця» на допис Шевченка?',
+            )
           }
           if (index === 53) {
             await expect(shot).toHaveAttribute('alt', /бабині 300/)
@@ -497,7 +536,7 @@ test('Christmas game has 60 clues, speeches, hidden song titles, three solo stak
             await expect(p.locator('.thread-shot img[src$="-reply.png"]')).toHaveCount(0)
           }
         }
-        await expect(a.locator('.buzz')).toBeInViewport({ ratio: 1 })
+        await expect(playerAction).toBeInViewport({ ratio: 1 })
         await expect(a.locator('.prompt li').last()).toBeInViewport({ ratio: 1 })
         await capture(host, 'threads-host-' + id)
         await capture(a, 'threads-mobile-' + id)
@@ -590,15 +629,15 @@ test('Christmas game has 60 clues, speeches, hidden song titles, three solo stak
         expect(rows[0]).toBe('Слухайте, як дзвони — ніжні срібні дзвони —')
         expect(rows.slice(-2)).toEqual(Array(2).fill('Веселого, веселого, веселого, веселого Різдва!'))
       }
-      await expect(a.locator('.buzz')).toBeInViewport({ ratio: 1 })
-      await expect(btn(host, 'Дозволити відповідати')).toBeInViewport({ ratio: 1 })
+      await expect(playerAction).toBeInViewport({ ratio: 1 })
+      await expect(hostAction).toBeInViewport({ ratio: 1 })
       await expect(btn(host, 'Показати відповідь')).toBeInViewport({ ratio: 1 })
       await capture(host, 'extended-song-host-' + index)
       await capture(a, 'extended-song-mobile-' + index)
       await a.locator('.prompt.verse').evaluate((el) => {
         el.scrollTop = el.scrollHeight
       })
-      await expect(a.locator('.buzz')).toBeInViewport({ ratio: 1 })
+      await expect(playerAction).toBeInViewport({ ratio: 1 })
       await capture(a, 'extended-song-end-' + index)
     }
   }
@@ -663,13 +702,20 @@ test('Christmas game has 60 clues, speeches, hidden song titles, three solo stak
       await a.getByPlaceholder('Ваша сума').fill(String(value))
       await btn(a, 'Відкрити запитання').tap()
       await expect(b.locator('.prompt')).toBeVisible()
-      await checkClue(i)
-      await expect(btn(a, 'Чекайте старту')).toBeDisabled()
-      await btn(host, 'Дозволити відповідати').click()
-      await expect(btn(a, 'Відповісти')).toBeEnabled()
-      await expect(b.locator('.buzz')).toHaveCount(0)
-      if (surprises === 1) await capture(b, 'spectator-phone')
-      await btn(a, 'Відповісти').tap()
+      await checkClue(i, true)
+      await expect(btn(host, 'Дозволити відповідати')).toHaveCount(0)
+      await expect(btn(host, 'Скасувати натискання')).toHaveCount(0)
+      await expect(a.locator('.buzz-log')).toHaveText('Відповідайте вголос')
+      for (const p of [a, b]) await expect(p.locator('.buzz')).toHaveCount(0)
+      if (surprises === 1) {
+        await capture(b, 'spectator-phone')
+        await btn(host, 'Скасувати вибір').click()
+        await a.locator('.board .tile').nth(i).tap()
+        await a.getByPlaceholder('Ваша сума').fill(String(value))
+        await btn(a, 'Відкрити запитання').tap()
+        await a.reload()
+        await expect(a.locator('.buzz-log')).toHaveText('Відповідайте вголос')
+      }
       await btn(
         host,
         (surprises === 1 ? 'Неправильно −$' : 'Правильно +$') + value.toLocaleString('uk-UA'),
@@ -947,6 +993,8 @@ test('Saved Threads and poster clues change prices once, including edited text',
       questions[a] = { ...second, value: first.value }
       questions[b] = { ...first, value: second.value }
     }
+    const old = round[4].questions[0]
+    old.text = old.text.replace(/^.+/, 'Що відповіли Шевченку?')
     round[5].questions[4].text = 'Мій постер'
     localStorage.christmasDraft = JSON.stringify(draft)
   })
@@ -958,6 +1006,7 @@ test('Saved Threads and poster clues change prices once, including edited text',
     await expect(image).toHaveAttribute('src', '/pictures/thread-c.png')
     await btn(page, '900').click()
     await expect(image).toHaveAttribute('src', '/pictures/thread-a.png')
+    await expect(page.getByPlaceholder('Текст запитання')).toHaveValue(/^Що відповіла «Укрзалізниця»/)
     await btn(page, 'Закрити').click()
     await page.getByText('Пісня за постером').click()
     await btn(page, '900').click()
@@ -1259,6 +1308,9 @@ test('Music uses two hints and a reveal, host-only playback, live scores, reques
   await expect(btn(host, 'Правильно +2')).toBeVisible()
   await capture(host, 'music-judge')
   await capture(b, 'music-late')
+  await btn(host, 'Скасувати натискання').click()
+  await expect(btn(b, 'Відповісти')).toBeEnabled()
+  await btn(a, 'Відповісти').tap()
   await btn(host, 'Неправильно').click()
   await expect(btn(a, 'Спробу використано')).toBeDisabled()
   await expect(btn(b, 'Відповісти')).toBeEnabled()

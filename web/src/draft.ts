@@ -76,7 +76,7 @@ const previousClues: Record<string, Record<number, string[]>> = {
     1200: ['ff00b920'],
     1500: ['b7b2706f'],
   },
-  [threads]: { 1200: ['b9061be4'] },
+  [threads]: { 900: ['d3ac7acc'], 1200: ['b9061be4'] },
   'Пісня за постером': {
     300: ['7bd7a53c'],
     600: ['4abdea31'],

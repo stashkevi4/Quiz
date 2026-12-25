@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 90 64">
+  <defs>
+    <linearGradient id="velvet" x2=".7" y2="1">
+      <stop stop-color="#ff8066"/><stop offset=".45" stop-color="#fa303e"/><stop offset="1" stop-color="#b00630"/>
+    </linearGradient>
+    <linearGradient id="fur" x2="0" y2="1">
+      <stop offset=".48" stop-color="#fff"/><stop offset="1" stop-color="#bcd7f5"/>
+    </linearGradient>
+  </defs>
+  <path d="M13 32Q16 0 44 3Q63 5 79 41L25 51L23 28Z" fill="url(#velvet)"/>
+  <path d="M24 36L23 25Q28 14 41 14Q32 19 33 34Z" fill="#ad062c"/>
+  <path d="M43 9Q56 9 66 28Q52 14 43 13Z" fill="#ff9273"/>
+  <g fill="url(#fur)">
+    <rect x="20" y="34" width="68" height="21" rx="9" transform="rotate(13 54 44)"/>
+    <circle cx="13" cy="34" r="12"/>
+  </g>
+</svg>

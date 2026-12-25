@@ -341,7 +341,7 @@ function Lobby({ s, send, code }: RoomProps) {
             <div key={p.id} className={'person ' + (selected === p.id ? 'chosen' : '')}>
               <button
                 disabled={!host || !!s.music}
-                onClick={() => setSelected(p.id)}
+                onClick={() => setSelected(selected === p.id ? '' : p.id)}
                 aria-pressed={selected === p.id}
               >
                 <i className={p.online ? 'online' : ''} />

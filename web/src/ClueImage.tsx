@@ -72,7 +72,7 @@ function ThreadImage({ src, reply }: { src: string; reply?: string }) {
           draggable={false}
         />
       ) : (
-        <div className="thread-mask" aria-label="Автор і відповідь приховані">
+        <div className="thread-mask" aria-label="Відповідь прихована">
           <div>
             <Heart />
             {shot.stats?.[0]}

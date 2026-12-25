@@ -1,9 +1,6 @@
 .inside {
   --bar: 80px;
 }
-.inside .sky:before {
-  opacity: 0.48;
-}
 .stage {
   display: flex;
   align-items: center;
@@ -1113,19 +1110,38 @@ em {
   background: #d6f5e5;
   color: #0e5b49;
 }
-.app:has(.christmas, [data-theme='christmas']) .sky {
-  background-color: #112658;
-  background-image:
-    radial-gradient(#fff6 1px, transparent 1.5px), radial-gradient(#fff3 1px, transparent 2px),
-    radial-gradient(ellipse at 40% 50%, #206799, #183479 61%, #0b1d4e);
-  background-size:
-    65px 61px,
-    99px 91px,
-    100% 100%;
-  background-position:
-    21px 5px,
-    3px 23px,
-    0 0;
+.gamebar {
+  background: #0a2457de;
+}
+.game .score {
+  background: #0b204bef;
+}
+.game .score:not(.current) {
+  border-color: #628fc9;
+}
+.game[data-theme='christmas'] .board-scroll {
+  background: #051b3f;
+  box-shadow: 0 5px #021630;
+}
+.game[data-theme='christmas'] .board h3 {
+  background: linear-gradient(150deg, #11716f, #084652);
+  box-shadow: inset 0 2px #86eee561;
+}
+.game[data-theme='christmas'] .board h3:not(.revealed) {
+  color: #87cfdb;
+  background: #113e59;
+}
+.game[data-theme='christmas'] .board h3:has([aria-expanded='true']) {
+  box-shadow: inset 0 0 0 3px #ffe36a;
+}
+.game[data-theme='christmas'] .tile:not(.hidden, .used) {
+  background: linear-gradient(150deg, #205cc0, #17358e);
+  color: #ffe480;
+  text-shadow: 0 3px #0b2257;
+}
+.game[data-theme='christmas'] .tile:is(.hidden, .used) {
+  background: #0a2853;
+  color: #6383b1;
 }
 .game[data-theme='christmas'] .gamebar {
   background: #0c474b;

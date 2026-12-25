@@ -318,14 +318,13 @@ func TestSurprisePrivacyAndScoring(t *testing.T) {
 		deny(t, g, "a", Action{Type: "price", Bet: bad})
 	}
 	step(t, g, "a", Action{Type: "price", Bet: 975}, startTime)
-	if g.Phase != reading || g.snapshot("a", nil).Question.Value != 975 || g.snapshot("b", nil).Question.Answer != "" {
+	if g.Phase != judging || len(g.Buzzes) != 0 || g.snapshot("a", nil).Question.Value != 975 || g.snapshot("b", nil).Question.Answer != "" {
 		t.Fatal("wrong stake or answer visibility")
 	}
 	deny(t, g, "a", Action{Type: "price", Bet: 1})
 	deny(t, g, "a", Action{Type: "buzz"})
-	host(t, g, "open")
-	deny(t, g, "b", Action{Type: "buzz"})
-	step(t, g, "a", Action{Type: "buzz"}, startTime)
+	deny(t, g, "host", Action{Type: "open"})
+	deny(t, g, "host", Action{Type: "cancelBuzz", Player: "a"})
 	deny(t, g, "b", Action{Type: "buzz"})
 	host(t, g, "judge")
 	if g.Phase != solution || g.player("a").Score != -1175 || g.Chooser != "a" {
@@ -335,8 +334,6 @@ func TestSurprisePrivacyAndScoring(t *testing.T) {
 	host(t, g, "back")
 	step(t, g, "a", Action{Type: "pick", Index: 1}, startTime)
 	step(t, g, "a", Action{Type: "price", Bet: 1}, startTime)
-	host(t, g, "open")
-	step(t, g, "a", Action{Type: "buzz"}, startTime)
 	step(t, g, "host", Action{Type: "judge", Correct: true}, startTime)
 	if g.player("a").Score != -1174 || g.Stake != 1 {
 		t.Fatal("mispriced second surprise")
@@ -349,15 +346,64 @@ func TestSurprisePrivacyAndScoring(t *testing.T) {
 	host(t, g, "pick")
 	deny(t, g, "a", Action{Type: "price", Bet: 1576})
 	step(t, g, "a", Action{Type: "price", Bet: 1575}, startTime)
-	host(t, g, "open")
 	step(t, g, "host", Action{Type: "skip"}, startTime.Add(time.Hour))
-	if g.Outcome != "unanswered" || g.player("a").Score != -1174 {
+	if g.Outcome != "skipped" || g.player("a").Score != -1174 {
 		t.Fatal("closing an unanswered surprise should not charge a stake")
 	}
 	host(t, g, "next")
 	if g.Phase != betting || g.player("a").Score != 1 || g.player("a").Bet != 0 {
 		t.Fatal("stake leaked into final")
 	}
+}
+
+func TestCancelPick(t *testing.T) {
+	g := setupGame(1)
+	step(t, g, "host", Action{Type: "start", Player: "a"}, startTime)
+	host(t, g, "reveal")
+	for _, priced := range []bool{false, true} {
+		step(t, g, "a", Action{Type: "pick"}, startTime)
+		if g.Phase != pricing {
+			t.Fatal("the same tile should remain a surprise")
+		}
+		if priced {
+			step(t, g, "a", Action{Type: "price", Bet: 600}, startTime)
+		}
+		deny(t, g, "a", Action{Type: "cancelPick"})
+		turn := g.Turn
+		host(t, g, "cancelPick")
+		if g.Phase != board || g.complete() || g.Stake != 0 || g.Chooser != "a" || g.player("a").Score != 0 || g.Turn == turn {
+			t.Fatal("undo should restore the original board and chooser")
+		}
+	}
+}
+
+func TestCancelBuzz(t *testing.T) {
+	g := setupGame(1)
+	step(t, g, "host", Action{Type: "start", Player: "a"}, startTime)
+	g.Surprises = nil
+	host(t, g, "reveal")
+	host(t, g, "pick")
+	host(t, g, "open")
+	step(t, g, "a", Action{Type: "buzz"}, startTime)
+	host(t, g, "judge")
+	deny(t, g, "host", Action{Type: "cancelPick"})
+	step(t, g, "b", Action{Type: "buzz"}, startTime)
+	cancel := Action{Type: "cancelBuzz", Player: "b"}
+	deny(t, g, "a", cancel)
+	deny(t, g, "host", Action{Type: "cancelBuzz", Player: "a"})
+	turn := g.Turn
+	step(t, g, "host", cancel, startTime)
+	if g.Phase != buzzing || g.Buzzes != nil || g.First != 0 || g.player("a").Score != -600 || g.player("b").Score != 0 {
+		t.Fatal("cancel must reset timing and preserve scores")
+	}
+	deny(t, g, "a", Action{Type: "buzz"})
+	step(t, g, "b", Action{Type: "buzz"}, startTime)
+	if g.act("host", Action{Type: "judge", Turn: turn}, startTime) == nil {
+		t.Fatal("accepted stale verdict")
+	}
+	host(t, g, "judge")
+	deny(t, g, "host", cancel)
+	deny(t, g, "host", Action{Type: "cancelPick"})
 }
 
 func TestSkipUnpricedSurprise(t *testing.T) {
@@ -404,8 +450,6 @@ func TestHolidaySecondRoundScores(t *testing.T) {
 	step(t, g, "a", Action{Type: "pick", Index: 1}, startTime)
 	deny(t, g, "a", Action{Type: "price", Bet: 1501})
 	step(t, g, "a", Action{Type: "price", Bet: 1500}, startTime)
-	host(t, g, "open")
-	step(t, g, "a", Action{Type: "buzz"}, startTime)
 	host(t, g, "judge")
 	if g.player("a").Score != -1200 {
 		t.Fatal("incorrect holiday stake")

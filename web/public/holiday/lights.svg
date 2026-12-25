@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 92">
+  <defs>
+    <radialGradient id="glow">
+      <stop stop-color="#fff7bc"/><stop offset=".22" stop-color="#ffb22f" stop-opacity=".54"/><stop offset="1" stop-color="#fc8a17" stop-opacity="0"/>
+    </radialGradient>
+    <g id="lamp">
+      <circle cy="11" r="26" fill="url(#glow)"/>
+      <rect x="-4" y="-2" width="8" height="9" rx="2" fill="#427077"/>
+      <ellipse cy="12" rx="5" ry="8" fill="#ffd558"/>
+      <ellipse cy="11" rx="3" ry="6" fill="#fffada"/>
+    </g>
+    <g id="strand">
+      <path d="M0 -5Q180 96 360 -5" fill="none" stroke="#36707a" stroke-width="3"/>
+      <use href="#lamp" transform="translate(25 8) rotate(25)"/>
+      <use href="#lamp" transform="translate(67 26) rotate(13)"/>
+      <use href="#lamp" transform="translate(111 38) rotate(16)"/>
+      <use href="#lamp" transform="translate(157 45) rotate(4)"/>
+      <use href="#lamp" transform="translate(203 45) rotate(-4)"/>
+      <use href="#lamp" transform="translate(249 38) rotate(-11)"/>
+      <use href="#lamp" transform="translate(293 26) rotate(-14)"/>
+      <use href="#lamp" transform="translate(335 8) rotate(-23)"/>
+    </g>
+  </defs>
+  <use href="#strand"/><use href="#strand" x="360"/>
+</svg>

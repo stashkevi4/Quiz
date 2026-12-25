@@ -264,6 +264,19 @@ func (g *Game) act(id string, a Action, now time.Time) error {
 	if a.Turn != g.Turn {
 		return invalid
 	}
+	if a.Type == "cancelBuzz" {
+		if id != "host" || g.Phase != judging || g.Stake != 0 || len(g.Buzzes) == 0 || g.Buzzes[0].ID != a.Player {
+			return invalid
+		}
+		// Later presses only measure delays. Reopen the race without undoing earlier penalties.
+		g.First, g.Buzzes = 0, nil
+		if g.Quiz.Mode == "music" {
+			g.advance(listening)
+		} else {
+			g.advance(buzzing)
+		}
+		return nil
+	}
 	if g.Quiz.Mode == "music" && a.Type != "again" && a.Type != "remove" {
 		return g.musicAction(id, a, now.UnixMilli())
 	}
@@ -280,9 +293,9 @@ func (g *Game) act(id string, a Action, now time.Time) error {
 				return errors.New("Сума має бути від 1 до максимальної вартості на полі")
 			}
 			g.Stake = a.Bet
-			g.advance(reading)
+			g.advance(judging)
 		case a.Type == "buzz" && (g.Phase == buzzing || g.Phase == judging):
-			if (g.Stake > 0 && id != g.Chooser) || slices.Contains(g.Attempted, id) {
+			if g.Stake > 0 || slices.Contains(g.Attempted, id) {
 				return invalid
 			}
 			for _, b := range g.Buzzes {
@@ -336,10 +349,19 @@ func (g *Game) act(id string, a Action, now time.Time) error {
 		g.advance(board)
 	case a.Type == "pick" && g.Phase == board:
 		return g.pick(a)
+	case a.Type == "cancelPick" && len(g.Attempted) == 0 &&
+		(g.Phase == pricing || g.Phase == reading || g.Phase == buzzing || (g.Phase == judging && g.Stake > 0)):
+		g.Used[g.Category][g.Index] = false
+		g.Stake = 0
+		g.advance(board)
 	case a.Type == "open" && g.Phase == reading:
 		g.openBuzzer()
 	case a.Type == "judge" && g.Phase == judging:
-		p := g.player(g.Buzzes[0].ID)
+		responder := g.Chooser
+		if g.Stake == 0 {
+			responder = g.Buzzes[0].ID
+		}
+		p := g.player(responder)
 		g.Attempted = append(g.Attempted, p.ID)
 		value := g.question().Value
 		if a.Correct {
@@ -357,7 +379,7 @@ func (g *Game) act(id string, a Action, now time.Time) error {
 	case a.Type == "skip" && g.Phase == pricing:
 		// An absent chooser must not block the game or expose the hidden clue.
 		g.advance(board)
-	case a.Type == "skip" && g.Phase == reading:
+	case a.Type == "skip" && (g.Phase == reading || (g.Phase == judging && g.Stake > 0)):
 		g.resolve("skipped")
 	case a.Type == "skip" && g.Phase == buzzing:
 		g.resolve("unanswered")
