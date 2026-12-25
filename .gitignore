@@ -8,4 +8,9 @@ web/test-results/
 /StashQuiz.zip
 .idea/
 
-/StashQuiz Music/
+/StashQuiz Music/*
+!/StashQuiz Music/?? - */
+/StashQuiz Music/?? - */*
+!/StashQuiz Music/?? - */01-hard.mp3
+!/StashQuiz Music/?? - */02-easy.mp3
+!/StashQuiz Music/?? - */03-reveal.wav
