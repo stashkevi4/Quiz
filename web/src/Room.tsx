@@ -18,6 +18,7 @@ import {
 } from 'lucide-react'
 import { QRCodeSVG } from 'qrcode.react'
 import { money, nameOf, type RoomProps, type State, type Send } from './model'
+import { buzz, prepareBuzzer, stopBuzzer, unlockBuzzer } from './buzzer'
 import { play } from './sound'
 import { Final } from './Final'
 import { Clue, Next } from './Clue'
@@ -31,9 +32,6 @@ function signal(s: State) {
       break
     case 'buzzing':
       play(658, 880)
-      break
-    case 'judging':
-      play(380, 293)
       break
     case 'solution':
       if (s.outcome === 'correct') play(523, 659, 784)
@@ -72,14 +70,15 @@ export function Room({
   }, [error])
   useEffect(() => {
     let stopped = false,
-      retry = 0,
-      previous = ''
+      retry = 0
     const token = sessionStorage.getItem(route) || localStorage.getItem(route)
     if (!token) {
       setFatal('У цьому браузері немає ключа входу до кімнати')
       return
     }
     function connect() {
+      // The first snapshot on every connection is state, not a new press.
+      let previous: State | undefined
       const ws = new WebSocket(
         (location.protocol === 'https:' ? 'wss://' : 'ws://') +
           location.host +
@@ -107,15 +106,22 @@ export function Room({
         }
         const s: State = msg
         onMode(!!s.music)
-        const key = s.phase + '-' + s.turn
-        if (previous && key !== previous) {
-          if (!s.music) signal(s)
+        if (previous && (s.phase !== previous.phase || s.turn !== previous.turn)) {
+          if (s.phase === 'judging') {
+            if (
+              s.turn === previous.turn &&
+              s.me === 'host' &&
+              s.buzzes?.length &&
+              (previous.phase === 'buzzing' || previous.phase === 'listening')
+            )
+              buzz()
+          } else if (!s.music) signal(s)
           window.scrollTo(0, 0)
           setError('')
         }
         if (s.phase !== 'finished') localStorage.resume = route
         else if (localStorage.resume === route) delete localStorage.resume
-        previous = key
+        previous = s
         setConnected(true)
         setState(s)
       }
@@ -142,6 +148,17 @@ export function Room({
       document.removeEventListener('visibilitychange', resume)
     }
   }, [route, code, onMode])
+  const host = state?.me === 'host'
+  useEffect(() => {
+    if (!host) return
+    prepareBuzzer()
+    // Unlock Web Audio from a host gesture, including after a page reload.
+    document.addEventListener('click', unlockBuzzer, true)
+    return () => {
+      document.removeEventListener('click', unlockBuzzer, true)
+      stopBuzzer()
+    }
+  }, [host])
   const send: Send = (type, fields = {}) => {
     if (!state || socket.current?.readyState !== WebSocket.OPEN) return
     setError('')

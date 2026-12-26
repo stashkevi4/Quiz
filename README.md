@@ -2,6 +2,12 @@
 
 Two Ukrainian-language party games for a host and players on separate devices. Go serves the React app, manages each room over WebSockets, and stores games, images and audio clips in SQLite.
 
+## Answer signals
+
+In both games, the host's **Сигнали** bell toggles the sound for the first accepted answer press. This browser remembers the setting. The speaker button mutes all effects. Neither control mutes the song clips. Replay, late presses, surprise questions and reconnects do not trigger another signal. A new attempt after a cancellation or wrong answer can trigger one.
+
+Only the host loads `web/src/buzz.wav`. Its 100 short cues play in random order without replacement. The first 18 are edited Sound effects and the other 82 are original synthesized effects. Each entry in `web/src/buzz.json` gives the starting frame and frame count in the 22,050 Hz mono WAV.
+
 ## Run from the portable ZIP
 
 The archive includes the built interface and server source. Extract the entire archive on a computer with Go 1.24+ and permission to accept local connections. From the extracted StashQuiz directory run the following commands. The first run needs access to Go dependencies.

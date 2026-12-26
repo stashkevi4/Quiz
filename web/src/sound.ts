@@ -1,9 +1,11 @@
 let audio: AudioContext | undefined
+export function audioContext() {
+  return (audio ??= new AudioContext())
+}
 export function play(...notes: number[]) {
   if (localStorage.muted === 'yes' || !window.AudioContext) return
-  audio ??= new AudioContext()
-  if (audio.state === 'suspended') void audio.resume()
-  const ctx = audio
+  const ctx = audioContext()
+  if (ctx.state === 'suspended') void ctx.resume()
   notes.forEach((hz, index) => {
     const t = ctx.currentTime + index * 0.11
     const osc = ctx.createOscillator(),

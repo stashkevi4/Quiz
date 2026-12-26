@@ -1,3 +1,5 @@
+import { audioContext } from './sound'
+
 // Only one source may play at a time. Creating/resuming the context directly
 // from a tap also unlocks playback for the server-confirmed reveal on iOS.
 let context: AudioContext | undefined
@@ -5,7 +7,7 @@ let active: AudioBufferSourceNode | undefined
 const rate = 44100
 
 export function enableAudio() {
-  context ??= new AudioContext()
+  context ??= audioContext()
   return context.resume()
 }
 export function stopAudio() {

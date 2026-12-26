@@ -10,6 +10,21 @@ const capture = async (p: Page, name: string) => {
   })
   expect(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
 }
+// Only the answer sound bank uses start(when, offset, duration).
+async function trackBuzzes(page: Page) {
+  await page.addInitScript(() => {
+    const start = AudioBufferSourceNode.prototype.start
+    const offsets: number[] = []
+    Object.assign(window, { offsets })
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      if (args[2] !== undefined) offsets.push(args[1] ?? 0)
+      return start.apply(this, args)
+    }
+  })
+}
+const buzzes = (page: Page) =>
+  page.evaluate(() => (window as Window & typeof globalThis & { offsets: number[] }).offsets)
+
 async function enter(p: Page, code: string, name: string) {
   await p.goto('/#join/' + code)
   await expect(p.getByPlaceholder('Введіть код гри')).toHaveValue(code)
@@ -49,6 +64,7 @@ test('A host and two players play through the final', async ({ page: host, brows
   const errors: string[] = []
   for (const page of [host, a, b]) page.on('pageerror', (err) => errors.push(err.message))
   await host.setViewportSize({ width: 1366, height: 800 })
+  for (const p of [host, a, b]) await trackBuzzes(p)
   await host.goto('/')
   await capture(host, 'home')
   await btn(host, 'Класична вікторина').click()
@@ -110,17 +126,25 @@ test('A host and two players play through the final', async ({ page: host, brows
   await btn(b, 'Перевірити час').tap()
   await expect(b.locator('.mine')).toHaveText(/Ви \+\d+,\d{3} с/)
   await capture(host, 'judge')
+  expect(await buzzes(host)).toHaveLength(1)
+  expect(await buzzes(a)).toHaveLength(0)
+  expect(await buzzes(b)).toHaveLength(0)
+  await expect(a.locator('.buzz-toggle')).toHaveCount(0)
+  await btn(host, 'Вимкнути сигнали відповідей').click()
   await btn(host, 'Скасувати натискання').click()
   await expect(btn(a, 'Відповісти')).toBeEnabled()
   await expect(btn(b, 'Відповісти')).toBeEnabled()
   await btn(a, 'Відповісти').tap()
   await btn(host, 'Неправильно −$600').click()
+  expect(await buzzes(host)).toHaveLength(1)
+  await btn(host, 'Увімкнути сигнали відповідей').click()
   await expect(a.getByText('Ви вже відповідали на це запитання')).toBeVisible()
   await expect(a.locator('.gamebar')).toContainText('−$600')
   await expect(btn(b, 'Відповісти')).toBeEnabled()
   await expect(btn(host, 'Немає відповіді')).toBeVisible()
   await btn(b, 'Відповісти').tap()
   await btn(host, 'Правильно +$600').click()
+  expect(new Set(await buzzes(host)).size).toBe(2)
   await expect(a.locator('.answer')).toHaveText(answer)
   await btn(host, 'До поля').click()
   await expect(btn(b, picked)).toBeDisabled()
@@ -1234,17 +1258,18 @@ test('Music uses two hints and a reveal, host-only playback, live scores, reques
     b = await browser.newPage(phone)
   const errors: string[] = [],
     audioRequests: string[] = []
+  await trackBuzzes(host)
   for (const p of [host, a, b]) p.on('pageerror', (err) => errors.push(err.message))
   for (const p of [a, b])
     p.on('request', (r) => {
-      if (r.url().includes('/api/audio')) audioRequests.push(r.url())
+      if (r.url().includes('/api/audio') || r.url().includes('/buzz-')) audioRequests.push(r.url())
     })
   host.on('dialog', (d) => d.accept())
   await host.setViewportSize({ width: 1366, height: 800 })
   await host.goto('/')
   await capture(host, 'picker')
   await btn(host, 'Вгадай пісню за 1 секунду').click()
-  await expect(host.getByText('Плейлист')).toBeVisible()
+  await expect(host.getByRole('heading', { name: 'Плейлист', exact: true })).toBeVisible()
   await btn(host, 'Новий плейлист').click()
   await capture(host, 'music-editor')
   await host.getByPlaceholder('Назва, яку побачать після відповіді').fill('Музична відповідь')
@@ -1308,6 +1333,7 @@ test('Music uses two hints and a reveal, host-only playback, live scores, reques
   await expect(b.locator('.my-score small')).toHaveText(/^\+\d+,\d{3} с$/)
   await expect(btn(host, 'Правильно +2')).toBeVisible()
   await capture(host, 'music-judge')
+  expect(await buzzes(host)).toHaveLength(1)
   await capture(b, 'music-late')
   await btn(host, 'Скасувати натискання').click()
   await expect(btn(b, 'Відповісти')).toBeEnabled()

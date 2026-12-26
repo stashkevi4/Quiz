@@ -2,6 +2,8 @@ import { lazy, Suspense, useEffect, useRef, useState, type FormEvent } from 'rea
 import { createRoot } from 'react-dom/client'
 import {
   ArrowRight,
+  Bell,
+  BellOff,
   CircleHelp,
   Hash,
   LogOut,
@@ -18,6 +20,7 @@ import './style.css'
 import './editor.css'
 import './modes.css'
 import { enter, message, post, type Ticket } from './model'
+import { prepareBuzzer, stopBuzzer, unlockBuzzer } from './buzzer'
 import { play } from './sound'
 import { Room } from './Room'
 const Editor = lazy(() => import('./Editor'))
@@ -31,8 +34,15 @@ function Wordmark() {
   )
 }
 
-function Header({ inGame, music }: { inGame: boolean; music: boolean }) {
+function Header({ inGame, music, host }: { inGame: boolean; music: boolean; host: boolean }) {
   const [muted, setMuted] = useState(localStorage.muted === 'yes')
+  const [buzzMuted, setBuzzMuted] = useState(localStorage.buzzMuted === 'yes')
+  const silent = muted || buzzMuted
+  const buzzLabel = muted
+    ? 'Спершу увімкніть звукові ефекти'
+    : buzzMuted
+      ? 'Увімкнути сигнали відповідей'
+      : 'Вимкнути сигнали відповідей'
   const help = useRef<HTMLDialogElement>(null)
   const home = () => {
     if (!inGame || confirm('Вийти на головну? Ви зможете повернутися з цього браузера.'))
@@ -44,6 +54,25 @@ function Header({ inGame, music }: { inGame: boolean; music: boolean }) {
         <Wordmark />
       </button>
       <nav>
+        {host && (
+          <button
+            className="glass buzz-toggle"
+            title={buzzLabel}
+            aria-label={buzzLabel}
+            disabled={muted}
+            onClick={() => {
+              localStorage.buzzMuted = buzzMuted ? 'no' : 'yes'
+              setBuzzMuted(!buzzMuted)
+              if (buzzMuted) {
+                unlockBuzzer()
+                prepareBuzzer()
+              } else stopBuzzer()
+            }}
+          >
+            {silent ? <BellOff /> : <Bell />}
+            <span>Сигнали</span>
+          </button>
+        )}
         <button
           className="glass icon"
           title="Звукові ефекти"
@@ -51,7 +80,11 @@ function Header({ inGame, music }: { inGame: boolean; music: boolean }) {
           onClick={() => {
             localStorage.muted = muted ? 'no' : 'yes'
             setMuted(!muted)
-            play(523, 784)
+            if (!muted) stopBuzzer()
+            else {
+              play(523, 784)
+              if (host) prepareBuzzer()
+            }
           }}
         >
           {muted ? <VolumeX /> : <Volume2 />}
@@ -79,6 +112,12 @@ function Header({ inGame, music }: { inGame: boolean; music: boolean }) {
             <X />
           </button>
         </div>
+        {host && (
+          <p>
+            Дзвіночок у верхній панелі вмикає або вимикає випадковий звук першого натискання
+            «Відповісти». Його чує лише ведучий. Звук пісень не змінюється.
+          </p>
+        )}
         <h3 className="help-mode">Вгадай пісню за 1 секунду</h3>
         <ol>
           <li>
@@ -304,7 +343,11 @@ function App() {
   return (
     <div className={'app ' + (home ? 'landing' : 'inside')}>
       <div className="sky" aria-hidden="true" />
-      <Header inGame={room} music={route === 'music' || (room && musicRoom)} />
+      <Header
+        host={room && role === 'host'}
+        inGame={room}
+        music={route === 'music' || (room && musicRoom)}
+      />
       {room ? (
         <Room key={route} route={route} code={code} onMode={setMusicRoom} />
       ) : role === 'join' ? (
