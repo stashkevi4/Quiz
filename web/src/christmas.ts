@@ -1,4 +1,5 @@
 import { category } from './sample'
+import { holidayRound } from './holidayRound'
 import { newYearRound } from './newYear'
 import type { Quiz } from './model'
 
@@ -195,6 +196,7 @@ export const christmas: Quiz = {
         ],
       ),
     ],
+    holidayRound,
     newYearRound,
   ],
   topic: 'Історія святкової реклами',

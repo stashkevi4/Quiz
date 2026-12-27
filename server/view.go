@@ -92,8 +92,11 @@ func (g *Game) snapshot(id string, online map[string]bool) view {
 		v.Complete = g.complete()
 		v.Topic = g.Quiz.Rounds[g.Round][g.Category].Name
 		q := g.question()
-		if !host && g.Phase != solution {
-			q.Answer = ""
+		if !host {
+			q.Hint = ""
+			if g.Phase != solution {
+				q.Answer = ""
+			}
 		}
 		v.Question = &q
 		v.Buzzes = g.Buzzes
@@ -103,6 +106,7 @@ func (g *Game) snapshot(id string, online map[string]bool) view {
 		v.Topic = g.Quiz.Topic
 		if g.Phase != betting {
 			q := g.Quiz.Final
+			q.Hint = ""
 			if !host && g.Phase != finished {
 				q.Answer = ""
 			}

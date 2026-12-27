@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { CircleHelp, Heart, MessageCircle, Repeat2, Send, X, ZoomIn } from 'lucide-react'
+import { holidayPictures, type Rect } from './holidayPictures'
 
 // Each original 16:9 poster puts the title in a different place (top, right, bottom, left).
 const titleInsets: Record<string, string> = {
@@ -102,13 +103,51 @@ function ThreadImage({ src, reply }: { src: string; reply?: string }) {
   )
 }
 
+function HolidayImage({ src, revealed }: { src: string; revealed: boolean }) {
+  const { alt, view, width, covers } = holidayPictures[src]
+  const [x, y, w, h] = view
+  const ratio = w / h
+  function position([left, top, width, height]: Rect) {
+    return {
+      left: ((left - x) / w) * 100 + '%',
+      top: ((top - y) / h) * 100 + '%',
+      width: (width / w) * 100 + '%',
+      height: (height / h) * 100 + '%',
+    }
+  }
+  return (
+    <div
+      className="clue-poster holiday-photo"
+      style={{
+        aspectRatio: ratio,
+        width: 'min(100%, var(--photo-width), calc(var(--photo-height) * ' + ratio + '))',
+      }}
+    >
+      <Zoomable ratio={ratio} kind="зображення">
+        <div className="photo-window" style={{ aspectRatio: ratio }}>
+          <img
+            src={src}
+            alt={alt}
+            draggable={false}
+            style={{ ...position([0, 0, width ?? w, h]), height: 'auto' }}
+          />
+          {!revealed &&
+            covers?.map((cover, i) => (
+              <span key={i} className="title-cover" style={position(cover)} aria-hidden="true" />
+            ))}
+        </div>
+      </Zoomable>
+    </div>
+  )
+}
+
 function Zoomable({
   ratio,
   kind,
   children,
 }: {
   ratio: number
-  kind: 'допис' | 'постер'
+  kind: 'допис' | 'постер' | 'зображення'
   children: ReactNode
 }) {
   const [zoomed, setZoomed] = useState(false)
@@ -126,7 +165,13 @@ function Zoomable({
       {zoomed && (
         <dialog
           className="image-large"
-          aria-label={kind === 'допис' ? 'Допис у Threads' : 'Постер пісні'}
+          aria-label={
+            kind === 'допис'
+              ? 'Допис у Threads'
+              : kind === 'постер'
+                ? 'Постер пісні'
+                : 'Зображення до запитання'
+          }
           ref={(el) => {
             if (el && !el.open) el.showModal()
           }}
@@ -153,6 +198,7 @@ export function ClueImage({
   revealed?: boolean
   answer?: string
 }) {
+  if (holidayPictures[src]) return <HolidayImage src={src} revealed={revealed} />
   if (threadShots[src])
     return <ThreadImage src={src} reply={revealed ? answer?.replace(/^[АБВГ]\.\s*/, '') : undefined} />
   if (src.startsWith('/pictures/lyrics-')) {

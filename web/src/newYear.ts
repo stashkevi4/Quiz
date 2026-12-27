@@ -1,6 +1,6 @@
 import type { Category } from './model'
 
-export const newYearStep = 300
+export const newYearStep = 400
 export const boardGameReviews = 'Настолки на 1 зірку'
 export const fairyTales = 'Казки в робочому чаті'
 export const threads = 'Тредс, неси мене'

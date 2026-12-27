@@ -76,6 +76,7 @@ func TestCategoryIntroductions(t *testing.T) {
 
 func TestBuzzerAndTurn(t *testing.T) {
 	g := setupGame(1)
+	g.Quiz.Rounds[0][0].Questions[0].Hint = "Builds dams"
 	deny(t, g, "a", Action{Type: "start", Player: "b"})
 	step(t, g, "host", Action{Type: "start", Player: "a"}, startTime)
 	g.Surprises = nil // exercise an ordinary clue on this one-cell fixture
@@ -88,6 +89,9 @@ func TestBuzzerAndTurn(t *testing.T) {
 	step(t, g, "a", Action{Type: "pick"}, startTime)
 	if g.snapshot("host", nil).Question.Answer != "Beaver" || g.snapshot("a", nil).Question.Answer != "" {
 		t.Fatal("answer visibility")
+	}
+	if g.snapshot("host", nil).Question.Hint != "Builds dams" || g.snapshot("a", nil).Question.Hint != "" {
+		t.Fatal("host hint visibility")
 	}
 	deny(t, g, "b", Action{Type: "open"})
 	deny(t, g, "a", Action{Type: "buzz"})
@@ -112,6 +116,9 @@ func TestBuzzerAndTurn(t *testing.T) {
 	}
 	step(t, g, "b", Action{Type: "buzz"}, retry.Add(time.Hour))
 	step(t, g, "host", Action{Type: "judge", Correct: true}, retry.Add(time.Hour+time.Minute))
+	if q := g.snapshot("b", nil).Question; q.Hint != "" || q.Answer != "Beaver" {
+		t.Fatal("solution should reveal the answer without host notes")
+	}
 	if g.Phase != solution || g.Chooser != "b" || g.Players[1].Score != 600 {
 		t.Fatal("winner must get credit and choose next")
 	}

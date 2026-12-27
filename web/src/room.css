@@ -372,6 +372,28 @@ em {
   max-height: none;
   pointer-events: none;
 }
+.holiday-photo {
+  --photo-width: 620px;
+  --photo-height: min(30svh, 340px);
+}
+.media .holiday-photo {
+  --photo-width: 100px;
+  --photo-height: 68px;
+}
+.photo-window {
+  position: relative;
+  overflow: hidden;
+  background: white;
+}
+.photo-window img {
+  position: absolute;
+  max-width: none;
+  border-radius: 0;
+  box-shadow: none;
+}
+.photo-window .title-cover {
+  border-radius: 2px;
+}
 .title-cover {
   position: absolute;
   display: grid;

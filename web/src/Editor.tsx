@@ -13,11 +13,19 @@ import {
   Trash2,
   X,
 } from 'lucide-react'
-import { enter, post, message, type Question, type Category, type Ticket, type Quiz } from './model'
+import {
+  enter,
+  post,
+  message,
+  money,
+  type Question,
+  type Category,
+  type Ticket,
+  type Quiz,
+} from './model'
 import { sample } from './sample'
 import { christmas } from './christmas'
 import { quizDraftVersion, updateQuizDraft } from './draft'
-import { newYearStep } from './newYear'
 import { ClueImage } from './ClueImage'
 import { play } from './sound'
 
@@ -216,6 +224,12 @@ function EditCategory({
           onChange={(e) => patch({ answer: e.target.value })}
         />
       </label>
+      {q.hint !== undefined && (
+        <label>
+          Підказка для ведучого
+          <input maxLength={320} value={q.hint} onChange={(e) => patch({ hint: e.target.value })} />
+        </label>
+      )}
       <div className="row media">
         {q.image && (
           <>
@@ -285,7 +299,7 @@ export default function Editor({ holiday }: { holiday: boolean }) {
   const [error, setError] = useState('')
   const cats = quiz.rounds[round]
   const base = offset(quiz, round)
-  const step = holiday && round === 1 ? newYearStep : 200
+  const step = holiday ? template.rounds[round][0].questions[0].value! : 200
   useEffect(() => {
     localStorage[draftKey] = JSON.stringify({ quiz, count, version: quizDraftVersion })
     setError('')
@@ -338,8 +352,8 @@ export default function Editor({ holiday }: { holiday: boolean }) {
         <div className="holiday-banner">
           <TreePine />
           <span>
-            <strong>Два раунди й фінал</strong>
-            <small>На двох полях заховано три сюрпризи. Зміни зберігаються окремо.</small>
+            <strong>Три раунди й фінал</strong>
+            <small>На кожному полі заховано один сюрприз. Зміни зберігаються окремо.</small>
           </span>
         </div>
       ) : (
@@ -347,7 +361,7 @@ export default function Editor({ holiday }: { holiday: boolean }) {
           <TreePine />
           <span>
             <strong>Різдвяна гра</strong>
-            <small>Два святкові поля й фінал про історію реклами</small>
+            <small>Три святкові поля й фінал про історію реклами</small>
           </span>
           <ChevronRight />
         </button>
@@ -382,7 +396,7 @@ export default function Editor({ holiday }: { holiday: boolean }) {
       {count > 1 && (
         <p className="muted">
           {holiday
-            ? 'У другому раунді стандартна вартість запитань у 1,5 раза вища — від $300 до $1 500.'
+            ? `Стандартна вартість запитань у цьому раунді — від ${money(step)} до ${money(step * 5)}.`
             : round === 0
               ? 'Кожне наступне поле стартує вище максимуму попереднього.'
               : 'До вартості кожного запитання додано максимум попереднього поля — $' + base + '.'}

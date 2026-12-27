@@ -167,15 +167,22 @@ export function Prompt({ q, revealed }: { q: Question; revealed?: boolean }) {
   )
 }
 
-export function Key({ answer }: { answer: string }) {
-  const [shown, setShown] = useState(false)
+export function Key({ answer, hint }: { answer: string; hint?: string }) {
+  const [shown, setShown] = useState<'hint' | 'answer' | null>(null)
   return (
     <div className="key">
-      <button className="glass slim" onClick={() => setShown(!shown)}>
-        {shown ? <EyeOff /> : <Eye />}
-        {shown ? 'Сховати відповідь' : 'Показати відповідь'}
-      </button>
-      {shown && <p>{answer}</p>}
+      <div className="row center wrap">
+        {hint && (
+          <button className="glass slim" onClick={() => setShown(shown === 'hint' ? null : 'hint')}>
+            {shown === 'hint' ? 'Сховати підказку' : 'Показати підказку'}
+          </button>
+        )}
+        <button className="glass slim" onClick={() => setShown(shown === 'answer' ? null : 'answer')}>
+          {shown === 'answer' ? <EyeOff /> : <Eye />}
+          {shown === 'answer' ? 'Сховати відповідь' : 'Показати відповідь'}
+        </button>
+      </div>
+      {shown && <p>{shown === 'hint' ? hint : answer}</p>}
     </div>
   )
 }
@@ -340,7 +347,7 @@ export function Clue(props: RoomProps) {
       ) : (
         <>
           <Buzzer key={s.turn} {...props} />
-          {host && <Key answer={question.answer} />}
+          {host && <Key answer={question.answer} hint={question.hint} />}
         </>
       )}
     </div>

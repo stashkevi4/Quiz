@@ -62,11 +62,15 @@ The host browser sends only the prepared PCM clips to the server. Files are stor
 
 ## Christmas game
 
-Open [Різдвяна гра](http://localhost:8080/#christmas) or choose **Класична вікторина → Різдвяна гра** to load two Ukrainian holiday boards with 60 questions and a final about holiday advertising. Existing one-board drafts automatically gain the new board and keep host edits. Start a new room to play both rounds. The second board includes five archival images, five Threads posts and five original illustrations inspired by Ukrainian song lyrics stored with the game. In «Пісня за постером», players can enlarge each wordless illustration to identify the song from details in its lyrics. See [the poster prompts](POSTERS.md). Each presidential greeting ends with a hint about the year being welcomed at midnight. In «Тредс, неси мене», players buzz and say the letter or the reply aloud. The hidden reply appears on the screenshot when the question ends. See [the host key](CHRISTMAS.md) for accepted answers and sources. The holiday draft is separate from the regular editor draft.
+Open [Різдвяна гра](http://localhost:8080/#christmas) or choose **Класична вікторина → Різдвяна гра** to load three Ukrainian holiday boards with 90 questions and a final about holiday advertising. Open the holiday editor to upgrade a saved one- or two-board draft. The editor keeps host edits and moves the previous second board to third. Start a new room to use the updated quiz.
+
+Round two covers car anagrams, reversed TV show titles, cartoon poster details, Ukrainian memes, drink labels and regional products. The host can read a private hint aloud. Players can zoom in on each image. Drink names stay covered until the question ends.
+
+Round three includes five archival images, five Threads posts and five original illustrations inspired by Ukrainian song lyrics stored with the game. In «Пісня за постером», players can enlarge each wordless illustration to identify the song from details in its lyrics. See [the poster prompts](POSTERS.md). Each presidential greeting ends with a hint about the year being welcomed at midnight. In «Тредс, неси мене», players buzz and say the letter or the reply aloud. The hidden reply appears on the screenshot when the question ends. See [the host key](CHRISTMAS.md) for accepted answers and sources. The holiday draft is separate from the regular editor draft.
 
 ## Values and surprises
 
-The holiday quiz uses the printed values on each board. Round two multiplies the standard first round by 1.5, giving $300, $600, $900, $1,200 and $1,500. Edits to individual holiday values apply only to that question.
+The holiday quiz uses the printed values on each board. The standard ranges are $200–$1,000 in round one, $300–$1,500 in round two and $400–$2,000 in round three. Categories with custom pricing in an existing draft keep their values. Edits to individual holiday values apply only to that question.
 
 For regular quizzes, assign higher amounts to harder questions within a category. Saving sorts the questions by their value. Values shown in the editor include the previous board’s maximum. A custom change to that maximum also updates all later boards. The standard ranges are $200–$1,000, $1,200–$2,000 and $2,200–$3,000. The stored quiz uses relative values for each round, and the server calculates the displayed and scored amounts.
 

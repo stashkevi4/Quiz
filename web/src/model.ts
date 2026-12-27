@@ -1,4 +1,4 @@
-export type Question = { value?: number; text: string; answer: string; image?: string }
+export type Question = { value?: number; text: string; answer: string; image?: string; hint?: string }
 export type Category = { name: string; description?: string; questions: Question[] }
 export type Quiz = { theme?: 'christmas'; rounds: Category[][]; topic: string; final: Question }
 export type Player = {

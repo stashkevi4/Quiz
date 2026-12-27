@@ -1,8 +1,8 @@
 import type { Question, Quiz } from './model'
 import { holidayFood, karaoke } from './christmas'
-import { boardGameReviews, fairyTales, threads } from './newYear'
+import { boardGameReviews, fairyTales, newYearStep, threads } from './newYear'
 
-export const quizDraftVersion = 4
+export const quizDraftVersion = 5
 
 // Match old built-in text, answer and any image without shipping retired questions in the editor.
 // The song column includes previous single-line clues and shorter verses.
@@ -171,10 +171,13 @@ export function updateQuizDraft(quiz: Quiz, template: Quiz, version = 0) {
     quiz.final = template.final
     if (quiz.topic === 'Різдво у світі Гаррі Поттера') quiz.topic = template.topic
   }
-  if (holiday && quiz.rounds.length === 1) quiz.rounds.push(template.rounds[1])
+  // Existing holiday drafts have either just the opening board or the opening and closing boards.
+  const movedBoard = holiday && quiz.rounds.length === 2 ? quiz.rounds[1] : undefined
+  if (holiday && quiz.rounds.length === 1) quiz.rounds.push(...template.rounds.slice(1))
+  if (movedBoard) quiz.rounds.splice(1, 0, template.rounds[1])
   // The former one-question bonus is now part of the five Threads clues.
   if (holiday && version < 2) {
-    const round = quiz.rounds[1]
+    const round = quiz.rounds[2]
     const bonus = round.findIndex((c) => {
       if (c.name !== 'Бренди у Threads' || c.questions.length !== 1) return false
       const q = c.questions[0]
@@ -185,7 +188,7 @@ export function updateQuizDraft(quiz: Quiz, template: Quiz, version = 0) {
         fingerprint(c.description ?? '') === 'c3ba4ebb'
       )
     })
-    const replacement = template.rounds[1].find((c) => c.name === threads)
+    const replacement = template.rounds[2].find((c) => c.name === threads)
     if (bonus >= 0 && replacement) {
       if (round.some((c) => c.name === threads || c.name === 'Де так святкують?')) round.splice(bonus, 1)
       else round[bonus] = replacement
@@ -220,12 +223,22 @@ export function updateQuizDraft(quiz: Quiz, template: Quiz, version = 0) {
         if (!q.value || !old[q.value]) continue
         const source = q.text + '\0' + q.answer + (q.image ? '\0' + q.image : '')
         if (!old[q.value].includes(fingerprint(source))) continue
-        const current = stock.questions.find((item) => item.value === q.value)
+        const current =
+          round === movedBoard
+            ? stock.questions[q.value / 300 - 1]
+            : stock.questions.find((item) => item.value === q.value)
         if (current) {
-          Object.assign(q, current)
+          Object.assign(q, current, { value: q.value })
           column.name = stock.name
         }
       }
+    }
+  }
+  // Historical swaps and fingerprints use the old prices. Reprice only the
+  // standard scale afterwards, leaving any custom pricing in a category intact.
+  for (const { questions } of movedBoard ?? []) {
+    if (questions.every((q, i) => q.value === (i + 1) * 300)) {
+      questions.forEach((q, i) => (q.value = (i + 1) * newYearStep))
     }
   }
 }

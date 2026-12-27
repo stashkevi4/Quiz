@@ -29,6 +29,7 @@ type Question struct {
 	Value  int    `json:"value,omitempty"`
 	Text   string `json:"text"`
 	Answer string `json:"answer"`
+	Hint   string `json:"hint,omitempty"`
 	Image  string `json:"image,omitempty"`
 }
 type Category struct {
@@ -45,13 +46,14 @@ type Quiz struct {
 	Final  Question     `json:"final"`
 }
 
-var imagePath = regexp.MustCompile(`^(/api/images/[0-9a-f]{64}|/pictures/[a-z-]+\.(svg|jpg|png))$`)
+var imagePath = regexp.MustCompile(`^(/api/images/[0-9a-f]{64}|/pictures/[a-z-]+\.(svg|jpg|png|webp))$`)
 
 func validText(s string, max int) bool {
 	return strings.TrimSpace(s) != "" && utf8.RuneCountInString(s) <= max
 }
 func (q Question) valid() bool {
-	return validText(q.Text, 1000) && validText(q.Answer, 500) && (q.Image == "" || imagePath.MatchString(q.Image))
+	return validText(q.Text, 1000) && validText(q.Answer, 500) &&
+		utf8.RuneCountInString(q.Hint) <= 320 && (q.Image == "" || imagePath.MatchString(q.Image))
 }
 func (q Quiz) validate() error {
 	if q.Mode == "music" {
